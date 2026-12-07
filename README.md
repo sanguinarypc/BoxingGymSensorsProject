@@ -16,8 +16,8 @@
 <br>
 
 <a href="https://github.com/sanguinarypc/BoxingGymSensorsProject"><img src="https://img.shields.io/badge/version-1.0.54-7C3AED?style=for-the-badge" alt="Version 1.0.54" /></a>
-<a href="https://flutter.dev/"><img src="https://img.shields.io/badge/Flutter-3.50.0-02569B?style=for-the-badge&logo=flutter&logoColor=white" alt="Flutter 3.50.0" /></a>
-<a href="https://dart.dev/"><img src="https://img.shields.io/badge/Dart-3.14.0-0175C2?style=for-the-badge&logo=dart&logoColor=white" alt="Dart 3.14.0" /></a>
+<a href="https://flutter.dev/"><img src="https://img.shields.io/badge/Flutter-3.50.2-02569B?style=for-the-badge&logo=flutter&logoColor=white" alt="Flutter 3.50.2" /></a>
+<a href="https://dart.dev/"><img src="https://img.shields.io/badge/Dart-3.14.2-0175C2?style=for-the-badge&logo=dart&logoColor=white" alt="Dart 3.14.2" /></a>
 <a href="https://developer.android.com/"><img src="https://img.shields.io/badge/Android-App-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android" /></a>
 <br>
 <a href="https://wiki.dfrobot.com/SKU_DFR1117_Beetle_ESP32_C6"><img src="https://img.shields.io/badge/ESP32--C6-BLE-E7352C?style=for-the-badge&logo=espressif&logoColor=white" alt="ESP32-C6" /></a>
@@ -278,15 +278,15 @@
 <p align="center">
   <a href="https://developer.android.com/studio"><img src="https://img.shields.io/badge/Android%20Studio-IDE-3DDC84?style=for-the-badge&logo=androidstudio&logoColor=white" alt="Android Studio" /></a>
   <a href="https://code.visualstudio.com/"><img src="https://img.shields.io/badge/Visual%20Studio%20Code-IDE-007ACC?style=for-the-badge" alt="Visual Studio Code" /></a>
-  <a href="https://flutter.dev/"><img src="https://img.shields.io/badge/Flutter-3.50.0-02569B?style=for-the-badge&logo=flutter&logoColor=white" alt="Flutter 3.50.0" /></a>
-  <a href="https://dart.dev/"><img src="https://img.shields.io/badge/Dart-3.14.0-0175C2?style=for-the-badge&logo=dart&logoColor=white" alt="Dart 3.14.0" /></a>
+  <a href="https://flutter.dev/"><img src="https://img.shields.io/badge/Flutter-3.50.2-02569B?style=for-the-badge&logo=flutter&logoColor=white" alt="Flutter 3.50.2" /></a>
+  <a href="https://dart.dev/"><img src="https://img.shields.io/badge/Dart-3.14.2-0175C2?style=for-the-badge&logo=dart&logoColor=white" alt="Dart 3.14.2" /></a>
 </p>
 
 **Εργαλεία ανάπτυξης:**
 
 * [Android Studio](https://developer.android.com/studio)
-* [Flutter](https://flutter.dev/) — έκδοση **3.50.0** (stable) ή νεότερη
-* [Dart](https://dart.dev/) — έκδοση **3.14.0** ή νεότερη
+* [Flutter](https://flutter.dev/) — έκδοση **3.50.2** (stable) ή νεότερη
+* [Dart](https://dart.dev/) — έκδοση **3.14.2** ή νεότερη
 * [Visual Studio Code](https://code.visualstudio.com/)
 
 <a id="dependencies"></a>
@@ -303,9 +303,9 @@
   <a href="https://pub.dev/packages/flex_color_scheme"><img src="https://img.shields.io/badge/flex__color__scheme-9.0.0-7C3AED?style=flat-square" alt="flex_color_scheme" /></a>
   <a href="https://pub.dev/packages/material_ui"><img src="https://img.shields.io/badge/material__ui-1.12.0-1E88E5?style=flat-square" alt="material_ui" /></a>
   <a href="https://pub.dev/packages/http"><img src="https://img.shields.io/badge/http-1.6.0-0175C2?style=flat-square" alt="http" /></a>
-  <a href="https://pub.dev/packages/permission_handler"><img src="https://img.shields.io/badge/permission__handler-13.0.2-3DDC84?style=flat-square" alt="permission_handler" /></a>
+  <a href="https://pub.dev/packages/permission_handler"><img src="https://img.shields.io/badge/permission__handler-13.1.1-3DDC84?style=flat-square" alt="permission_handler" /></a>
   <a href="https://pub.dev/packages/audioplayers"><img src="https://img.shields.io/badge/audioplayers-6.8.1-F97316?style=flat-square" alt="audioplayers" /></a>
-  <a href="https://pub.dev/packages/file_picker"><img src="https://img.shields.io/badge/file__picker-13.4.1-0EA5E9?style=flat-square" alt="file_picker" /></a>
+  <a href="https://pub.dev/packages/file_picker"><img src="https://img.shields.io/badge/file__picker-13.5.0-0EA5E9?style=flat-square" alt="file_picker" /></a>
   <a href="https://pub.dev/packages/package_info_plus"><img src="https://img.shields.io/badge/package__info__plus-10.2.2-0EA5E9?style=flat-square" alt="package_info_plus" /></a>
   <a href="https://pub.dev/packages/flutter_slidable"><img src="https://img.shields.io/badge/flutter__slidable-5.2.0-14B8A6?style=flat-square" alt="flutter_slidable" /></a>
 </p>
@@ -343,7 +343,7 @@
 | Πακέτο | Έκδοση | Χρήση στο project |
 |---|:-:|---|
 | [flutter_blue_plus](https://pub.dev/packages/flutter_blue_plus) | `^2.3.16` | Bluetooth Low Energy: σάρωση, σύνδεση, notifications |
-| [permission_handler](https://pub.dev/packages/permission_handler) | `^13.0.2` | Άδειες Bluetooth, τοποθεσίας και μπαταρίας |
+| [permission_handler](https://pub.dev/packages/permission_handler) | `^13.1.1` | Άδειες Bluetooth, τοποθεσίας και μπαταρίας |
 | 🆕 [permission_handler_android](https://pub.dev/packages/permission_handler_android) | `^14.1.1` | Ρητά καθορισμένη υλοποίηση αδειών για Android |
 | [audioplayers](https://pub.dev/packages/audioplayers) | `^6.8.1` | Ηχητικό σήμα (tick) του χρονομέτρου των γύρων |
 
@@ -369,7 +369,7 @@
 |---|:-:|---|
 | [sentry_flutter](https://pub.dev/packages/sentry_flutter) | `^10.7.0` | Αναφορά σφαλμάτων και παρακολούθηση απόδοσης |
 | [package_info_plus](https://pub.dev/packages/package_info_plus) | `^10.2.2` | Έκδοση και πληροφορίες της εφαρμογής |
-| [file_picker](https://pub.dev/packages/file_picker) | `^13.4.1` | Επιλογή αρχείων από τη συσκευή (π.χ. εισαγωγή βάσης) |
+| [file_picker](https://pub.dev/packages/file_picker) | `^13.5.0` | Επιλογή αρχείων από τη συσκευή (π.χ. εισαγωγή βάσης) |
 | 🆕 [flutter_dotenv](https://pub.dev/packages/flutter_dotenv) | `^6.0.2` | Μεταβλητές περιβάλλοντος από αρχείο `.env` |
 | 🆕 [http](https://pub.dev/packages/http) | `^1.6.0` | Αποστολή των χτυπημάτων (JSON) στον Node.js Web Server |
 | 🆕 [url_launcher](https://pub.dev/packages/url_launcher) | `^6.3.3` | Άνοιγμα εξωτερικών συνδέσμων από την εφαρμογή |
@@ -597,7 +597,7 @@ _Η εφαρμογή Android (Flutter/Dart) είναι η κεντρική μο�
 
 **Απαιτούμενα Εργαλεία:**
 - Android Studio ή VS Code
-- Flutter SDK **≥ 3.50.0** & Dart SDK **≥ 3.14.0**
+- Flutter SDK **≥ 3.50.2** & Dart SDK **≥ 3.14.2**
 - Συσκευή Android (π.χ. Honor10Lite με Android 10)
 
 **Βήματα Εγκατάστασης:**
@@ -779,7 +779,7 @@ flutter build appbundle --release
 ```powershell
 .\full_release_build.ps1
 ```
-Εκτελεί στη σειρά: σταμάτημα Gradle daemons → `gradlew clean` → `flutter clean` → `flutter pub get` → `flutter pub upgrade` → `flutter pub outdated` → `flutter analyze` → `flutter build appbundle --release`.
+Εκτελεί στη σειρά: `flutter doctor -v` → σταμάτημα Gradle daemons → `gradlew clean` → `flutter clean` → διαγραφή του `android\.gradle` → `flutter pub get` → `flutter pub upgrade` → `flutter pub outdated` → `flutter analyze` → `flutter build appbundle --release`. Το debug build (`flutter build apk --debug`) υπάρχει μέσα στο script σε σχόλιο· αφαίρεσε το `#` για να τρέχει.
 
 > [!WARNING]
 > Το script τρέχει και `flutter pub upgrade`, οπότε **μπορεί να αλλάξει το `pubspec.lock`**. Έλεγξε με `git diff` πριν το commit. Και οι δύο δρόμοι χρειάζονται το κλειδί υπογραφής (`android/key.properties` + keystore), το οποίο **δεν** ανεβαίνει στο GitHub.
