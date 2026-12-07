@@ -47,7 +47,7 @@ dependencies:
   flutter_blue_plus: ^2.3.16  # ">=2.0.1 <3.0.0"
   permission_handler: ^13.1.1 # 12.0.3 #  13.0.1
   # Keep the Android implementation used by the verified release 46. 14.x requires compileSdk 37 and the AGP 9 generation of the toolchain.
-  permission_handler_android:  ^14.1.1 # 13.0.1
+  permission_handler_android:  ^14.2.1 # 13.0.1
   audioplayers: ^6.8.1  # ^6.5.1  ">=6.5.1 <7.0.0"
   # UI / Theming
   flex_color_scheme: ^9.0.0

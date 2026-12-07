@@ -344,7 +344,7 @@
 |---|:-:|---|
 | [flutter_blue_plus](https://pub.dev/packages/flutter_blue_plus) | `^2.3.16` | Bluetooth Low Energy: σάρωση, σύνδεση, notifications |
 | [permission_handler](https://pub.dev/packages/permission_handler) | `^13.1.1` | Άδειες Bluetooth, τοποθεσίας και μπαταρίας |
-| 🆕 [permission_handler_android](https://pub.dev/packages/permission_handler_android) | `^14.1.1` | Ρητά καθορισμένη υλοποίηση αδειών για Android |
+| 🆕 [permission_handler_android](https://pub.dev/packages/permission_handler_android) | `^14.2.1` | Ρητά καθορισμένη υλοποίηση αδειών για Android |
 | [audioplayers](https://pub.dev/packages/audioplayers) | `^6.8.1` | Ηχητικό σήμα (tick) του χρονομέτρου των γύρων |
 
 </details>

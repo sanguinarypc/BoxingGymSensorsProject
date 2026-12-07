@@ -344,7 +344,7 @@ These packages are used in the project (versions as in [`pubspec.yaml`](./box_se
 |---|:-:|---|
 | [flutter_blue_plus](https://pub.dev/packages/flutter_blue_plus) | `^2.3.16` | Bluetooth Low Energy: scanning, connecting, notifications |
 | [permission_handler](https://pub.dev/packages/permission_handler) | `^13.1.1` | Bluetooth, location and battery permissions |
-| 🆕 [permission_handler_android](https://pub.dev/packages/permission_handler_android) | `^14.1.1` | Explicitly pinned Android permissions implementation |
+| 🆕 [permission_handler_android](https://pub.dev/packages/permission_handler_android) | `^14.2.1` | Explicitly pinned Android permissions implementation |
 | [audioplayers](https://pub.dev/packages/audioplayers) | `^6.8.1` | Round timer tick sound |
 
 </details>
