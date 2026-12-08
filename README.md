@@ -704,6 +704,22 @@ flutter pub upgrade
 
 > Καμία από τις δύο δεν κάνει **major** αναβάθμιση (π.χ. 13.x → 14.x). Αυτή γίνεται με `flutter pub upgrade --major-versions` ή με το χέρι και μπορεί να χρειαστεί αλλαγές στον κώδικα.
 
+**Παραλλαγές του `--tighten`** (ενημερώνουν κι αυτές το `pubspec.yaml`):
+```powershell
+flutter pub upgrade --tighten --dry-run
+```
+Προεπισκόπηση: δείχνει τι **θα** άλλαζε, χωρίς να αλλάξει κανένα αρχείο. Αν γράψει `No changes would be made to pubspec.yaml!`, δεν υπάρχει τίποτα να αναβαθμιστεί.
+```powershell
+flutter pub upgrade --tighten audioplayers
+```
+Αναβαθμίζει **μόνο ένα** πακέτο (εδώ το `audioplayers`) και γράφει τη νέα του έκδοση στο `pubspec.yaml`.
+```powershell
+flutter pub upgrade --major-versions --tighten
+```
+Επιτρέπει και **major** αναβαθμίσεις (π.χ. `^13.x` → `^14.x`). Μπορεί να σπάσει κώδικα: πρώτα με `--dry-run` και μετά `flutter analyze`.
+
+> Τα πακέτα που εμφανίζονται ως «incompatible with dependency constraints» (π.χ. `bluez`, `dbus`, `cross_file`) δεν είναι γραμμένα στο `pubspec.yaml`· τα φέρνουν άλλα πακέτα και ανεβαίνουν μόνα τους όταν το επιτρέψουν εκείνα.
+
 ### 3. Έλεγχος του τι άλλαξε
 ```powershell
 git diff pubspec.yaml

@@ -40,6 +40,25 @@ Does everything 3a does **and** writes the new versions into `pubspec.yaml` (e.g
 
 > Neither command performs a major upgrade (e.g. 13.x → 14.x). That is done by hand or with `flutter pub upgrade --major-versions`, and it may break code.
 
+### 3c. `--tighten` variants (these also update the YAML)
+
+```powershell
+flutter pub upgrade --tighten --dry-run
+```
+Preview: shows what **would** change without touching any file. Run it first; if it prints `No changes would be made to pubspec.yaml!`, there is nothing to upgrade.
+
+```powershell
+flutter pub upgrade --tighten audioplayers
+```
+Upgrades **a single** package (here `audioplayers`) and writes its new version into `pubspec.yaml`. Everything else stays as it is.
+
+```powershell
+flutter pub upgrade --major-versions --tighten
+```
+Like 3b, but also allows **major** upgrades (e.g. `^13.x` → `^14.x`). It may break code: run it with `--dry-run` first, then `flutter analyze`.
+
+> Packages listed as "incompatible with dependency constraints" (e.g. `bluez`, `dbus`, `cross_file`) are not in `pubspec.yaml`; other packages pull them in, and they move up on their own once those packages allow it.
+
 ---
 
 ## 4. Review what changed

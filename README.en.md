@@ -704,6 +704,22 @@ Alternatively: the same upgrade, but it changes **only** `pubspec.lock`.
 
 > Neither performs a **major** upgrade (e.g. 13.x → 14.x). That is done with `flutter pub upgrade --major-versions` or by hand, and it may require code changes.
 
+**`--tighten` variants** (these also update `pubspec.yaml`):
+```powershell
+flutter pub upgrade --tighten --dry-run
+```
+Preview: shows what **would** change without touching any file. If it prints `No changes would be made to pubspec.yaml!`, there is nothing to upgrade.
+```powershell
+flutter pub upgrade --tighten audioplayers
+```
+Upgrades **a single** package (here `audioplayers`) and writes its new version into `pubspec.yaml`.
+```powershell
+flutter pub upgrade --major-versions --tighten
+```
+Also allows **major** upgrades (e.g. `^13.x` → `^14.x`). It may break code: run it with `--dry-run` first, then `flutter analyze`.
+
+> Packages listed as "incompatible with dependency constraints" (e.g. `bluez`, `dbus`, `cross_file`) are not in `pubspec.yaml`; other packages pull them in, and they move up on their own once those packages allow it.
+
 ### 3. Review what changed
 ```powershell
 git diff pubspec.yaml
