@@ -1550,7 +1550,12 @@
                 }
             }
 
-            tbody.innerHTML = data.map((punch, index) => {
+            // Newest first by round, then by round time (MM:SS:CS, zero-padded, so text order is time order).
+            // Arrival order can differ (e.g. a retried punch arrives late); scores are not affected.
+            const feed = [...data].sort((a, b) =>
+                (Number(b.round) - Number(a.round)) || String(b.time).localeCompare(String(a.time)));
+
+            tbody.innerHTML = feed.map((punch, index) => {
                 const isBlue = punch.punchBy === 'BlueBoxer';
                 const isRed = punch.punchBy === 'RedBoxer';
                 const isSystem = !isBlue && !isRed;

@@ -68,18 +68,39 @@ class DataDistributionService {
 
       debugPrint("🌐 Sending data to Web Server ($uri): $body");
 
-      final response = await http.post(
-        uri,
-        headers: {"Content-Type": "application/json"},
-        body: body,
-      );
+      // Retry a lost message: 5 s timeout per try, then 2 retries after 1 s and 2 s.
+      // The server ignores a message it has already stored, so a retry never
+      // counts a punch twice.
+      const retryDelays = [Duration(seconds: 1), Duration(seconds: 2)];
+      for (var attempt = 0; ; attempt++) {
+        try {
+          final response = await http
+              .post(
+                uri,
+                headers: {"Content-Type": "application/json"},
+                body: body,
+              )
+              .timeout(const Duration(seconds: 5));
 
-      if (response.statusCode == 200 || response.statusCode == 201) {
-        debugPrint("✅ 🌐 Data sent to Web Server successfully.");
-      } else {
-        debugPrint(
-          "⚠️ 🌐 Web Server returned status ${response.statusCode}: ${response.body}",
-        );
+          if (response.statusCode == 200 || response.statusCode == 201) {
+            debugPrint("✅ 🌐 Data sent to Web Server successfully.");
+            return;
+          }
+          debugPrint(
+            "⚠️ 🌐 Web Server returned status ${response.statusCode}: ${response.body}",
+          );
+          // A rejected request (4xx, except "too many requests") fails again.
+          final code = response.statusCode;
+          if (code >= 400 && code < 500 && code != 429) return;
+        } catch (e) {
+          debugPrint("❌ 🌐 Send attempt ${attempt + 1} failed: $e");
+        }
+
+        if (attempt >= retryDelays.length) {
+          debugPrint("❌ 🌐 Gave up after ${attempt + 1} attempts: $body");
+          return;
+        }
+        await Future.delayed(retryDelays[attempt]);
       }
     } catch (e) {
       debugPrint("❌ 🌐 Error sending specific data to Web Server: $e");

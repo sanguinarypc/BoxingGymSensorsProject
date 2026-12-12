@@ -164,20 +164,21 @@ app.post('/api/data', (req, res) => {
     }
 
 
-    // Deduping: ignore a repeat of the latest punch (identical source timestamp).
+    // Deduping: ignore a message already stored in this match (e.g. a Flutter
+    // retry after a lost response). Any stored record counts, not only the last.
     // No time-based debounce here: the ESP32 already debounces (200 ms), and a
     // 250 ms server debounce dropped real punches (journal, 12/12/2026).
-    if (currentData.length > 0) {
-        const last = currentData[currentData.length - 1]; // Append mode (last is new)? No, usually push adds to end.
-        // Wait, currentData.push adds to end. So [length-1] is the last one.
-        // BUT my readData returns raw list.
-        const lastPunch = currentData[currentData.length - 1];
-
-        // 1. Duplicate Request Check (Identical Timestamp from Source)
-        if (lastPunch.time === newData.time && lastPunch.device === newData.device && lastPunch.punchBy === newData.punchBy) {
-            console.log("Ignored Duplicate (Source Timestamp match):", newData.id);
-            return res.json({ success: true, message: "Ignored duplicate" });
-        }
+    const isDuplicate = currentData.some(p =>
+        p.round == newData.round &&
+        p.device === newData.device &&
+        p.punchBy === newData.punchBy &&
+        String(p.count) === String(newData.count) &&
+        p.time === newData.time &&
+        String(p.force) === String(newData.force)
+    );
+    if (isDuplicate) {
+        console.log("Ignored Duplicate (same message already stored):", newData.id);
+        return res.json({ success: true, message: "Ignored duplicate" });
     }
 
     currentData.push(newData);
