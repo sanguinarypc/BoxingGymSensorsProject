@@ -20,9 +20,6 @@
 <a href="https://dart.dev/"><img src="https://img.shields.io/badge/Dart-3.14.3-0175C2?style=for-the-badge&logo=dart&logoColor=white" alt="Dart 3.14.3" /></a>
 <a href="https://developer.android.com/"><img src="https://img.shields.io/badge/Android-App-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android" /></a>
 <br>
-<a href="https://wiki.dfrobot.com/SKU_DFR1117_Beetle_ESP32_C6"><img src="https://img.shields.io/badge/ESP32--C6-BLE-E7352C?style=for-the-badge&logo=espressif&logoColor=white" alt="ESP32-C6" /></a>
-<a href="https://docs.arduino.cc/hardware/uno-r4-wifi/"><img src="https://img.shields.io/badge/Arduino-UNO%20R4%20WiFi-00878F?style=for-the-badge&logo=arduino&logoColor=white" alt="Arduino UNO R4 WiFi" /></a>
-<br>
 <a href="https://ieeexplore.ieee.org/document/11498282"><img src="https://img.shields.io/badge/IEEE-PACET%202026-00629B?style=for-the-badge&logo=ieee&logoColor=white" alt="IEEE PACET 2026" /></a>
 <a href="https://doi.org/10.1109/PACET68758.2026.11498282"><img src="https://img.shields.io/static/v1?label=DOI&message=10.1109/PACET68758.2026.11498282&color=00629B&style=for-the-badge" alt="DOI" /></a>
 <a href="https://apothesis.eap.gr/archive/item/222407"><img src="https://img.shields.io/badge/ΕΑΠ-Πτυχιακή-1E40AF?style=for-the-badge&logo=bookstack&logoColor=white" alt="ΕΑΠ Αποθετήριο" /></a>
@@ -30,6 +27,9 @@
 <a href="https://play.google.com/store/apps/details?id=com.sanguinarypc.box_sensors"><img src="https://img.shields.io/badge/Google%20Play-Box%20Sensors-414141?style=for-the-badge&logo=googleplay&logoColor=white" alt="Google Play" /></a>
 <a href="https://boxing-dashboard.ndimitrakarakos.gr/"><img src="https://img.shields.io/badge/Node.js-Live%20Dashboard-F97316?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js Live Dashboard" /></a>
 <a href="https://www.youtube.com/@ΝΙΚΟΛΑΟΣ_ΔΗΜΗΤΡΑΚΑΡΑΚΟΣ"><img src="https://img.shields.io/badge/YouTube-Videos-FF0000?style=for-the-badge&logo=youtube&logoColor=white" alt="YouTube" /></a>
+<br>
+<a href="https://wiki.dfrobot.com/SKU_DFR1117_Beetle_ESP32_C6"><img src="https://img.shields.io/badge/ESP32--C6-BLE-E7352C?style=for-the-badge&logo=espressif&logoColor=white" alt="ESP32-C6" /></a>
+<a href="https://docs.arduino.cc/hardware/uno-r4-wifi/"><img src="https://img.shields.io/badge/Arduino-UNO%20R4%20WiFi-00878F?style=for-the-badge&logo=arduino&logoColor=white" alt="Arduino UNO R4 WiFi" /></a>
 
 <br>
 
