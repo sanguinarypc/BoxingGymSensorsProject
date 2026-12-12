@@ -121,8 +121,8 @@ android {
 
 // ✅ ΝΕΟ block – έξω από το android{}, πριν/μετά το flutter{}, όπως προτιμάς.
 kotlin {
-    // Χρησιμοποιεί JDK 17 εργαλεία
-    jvmToolchain(17)
+    // Χρησιμοποιεί JDK 25 εργαλεία (το αποτέλεσμα μένει σε μορφή Java 17 για το Android)
+    jvmToolchain(25)
 
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
