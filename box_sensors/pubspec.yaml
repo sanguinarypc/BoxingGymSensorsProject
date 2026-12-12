@@ -16,11 +16,11 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.55+55
+version: 1.0.56+56
 
 environment:
-  sdk: ^3.14.2
-  flutter: '>=3.50.2'
+  sdk: ^3.14.3
+  flutter: '>=3.50.3'
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
@@ -41,8 +41,8 @@ dependencies:
   # Core
   async: ^2.13.1
   intl: ^0.20.3
-  uuid: ^4.6.0
-  sqflite: ^2.4.6
+  uuid: ^4.7.0
+  sqflite: ^2.4.7
   shared_preferences: ^2.5.6
   path: ^1.9.1
   path_provider: ^2.1.6
@@ -63,12 +63,12 @@ dependencies:
   gap: ^3.1.0
   animated_text_kit: ^4.3.0
   # Platform / Tools
-  sentry_flutter: ^10.7.0
+  sentry_flutter: ^10.8.0
   package_info_plus: ^10.2.2
-  file_picker: ^13.5.0   # file_picker 13.1.0  ^12.2.0 
+  file_picker: ^13.6.1   # file_picker 13.1.0  ^12.2.0 
   flutter_dotenv: ^6.0.2
   # jni: ^0.14.2   # ^1.0.0
-  http: ^1.6.0
+  http: ^1.7.0
   url_launcher: ^6.3.3
 
   # The following adds the Cupertino Icons font to your application.

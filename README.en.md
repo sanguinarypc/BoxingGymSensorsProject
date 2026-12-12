@@ -15,9 +15,9 @@
 
 <br>
 
-<a href="https://github.com/sanguinarypc/BoxingGymSensorsProject"><img src="https://img.shields.io/badge/version-1.0.54-7C3AED?style=for-the-badge" alt="Version 1.0.54" /></a>
-<a href="https://flutter.dev/"><img src="https://img.shields.io/badge/Flutter-3.50.2-02569B?style=for-the-badge&logo=flutter&logoColor=white" alt="Flutter 3.50.2" /></a>
-<a href="https://dart.dev/"><img src="https://img.shields.io/badge/Dart-3.14.2-0175C2?style=for-the-badge&logo=dart&logoColor=white" alt="Dart 3.14.2" /></a>
+<a href="https://github.com/sanguinarypc/BoxingGymSensorsProject"><img src="https://img.shields.io/badge/version-1.0.55-7C3AED?style=for-the-badge" alt="Version 1.0.55" /></a>
+<a href="https://flutter.dev/"><img src="https://img.shields.io/badge/Flutter-3.50.3-02569B?style=for-the-badge&logo=flutter&logoColor=white" alt="Flutter 3.50.3" /></a>
+<a href="https://dart.dev/"><img src="https://img.shields.io/badge/Dart-3.14.3-0175C2?style=for-the-badge&logo=dart&logoColor=white" alt="Dart 3.14.3" /></a>
 <a href="https://developer.android.com/"><img src="https://img.shields.io/badge/Android-App-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android" /></a>
 <br>
 <a href="https://wiki.dfrobot.com/SKU_DFR1117_Beetle_ESP32_C6"><img src="https://img.shields.io/badge/ESP32--C6-BLE-E7352C?style=for-the-badge&logo=espressif&logoColor=white" alt="ESP32-C6" /></a>
@@ -278,34 +278,34 @@ The application was developed with **Flutter** and **Dart**, and allows the user
 <p align="center">
   <a href="https://developer.android.com/studio"><img src="https://img.shields.io/badge/Android%20Studio-IDE-3DDC84?style=for-the-badge&logo=androidstudio&logoColor=white" alt="Android Studio" /></a>
   <a href="https://code.visualstudio.com/"><img src="https://img.shields.io/badge/Visual%20Studio%20Code-IDE-007ACC?style=for-the-badge" alt="Visual Studio Code" /></a>
-  <a href="https://flutter.dev/"><img src="https://img.shields.io/badge/Flutter-3.50.2-02569B?style=for-the-badge&logo=flutter&logoColor=white" alt="Flutter 3.50.2" /></a>
-  <a href="https://dart.dev/"><img src="https://img.shields.io/badge/Dart-3.14.2-0175C2?style=for-the-badge&logo=dart&logoColor=white" alt="Dart 3.14.2" /></a>
+  <a href="https://flutter.dev/"><img src="https://img.shields.io/badge/Flutter-3.50.3-02569B?style=for-the-badge&logo=flutter&logoColor=white" alt="Flutter 3.50.3" /></a>
+  <a href="https://dart.dev/"><img src="https://img.shields.io/badge/Dart-3.14.3-0175C2?style=for-the-badge&logo=dart&logoColor=white" alt="Dart 3.14.3" /></a>
 </p>
 
 **Development tools:**
 
 * [Android Studio](https://developer.android.com/studio)
-* [Flutter](https://flutter.dev/) — version **3.50.2** (stable) or newer
-* [Dart](https://dart.dev/) — version **3.14.2** or newer
+* [Flutter](https://flutter.dev/) — version **3.50.3** (stable) or newer
+* [Dart](https://dart.dev/) — version **3.14.3** or newer
 * [Visual Studio Code](https://code.visualstudio.com/)
 
 <a id="dependencies"></a>
 
 ## 📦 Dependencies — Modules
 
-**Technologies & Dependencies** — `box_sensors` app **v1.0.54+54** ([`pubspec.yaml`](./box_sensors/pubspec.yaml))
+**Technologies & Dependencies** — `box_sensors` app **v1.0.55+55** ([`pubspec.yaml`](./box_sensors/pubspec.yaml))
 
 <p align="left">
   <a href="https://pub.dev/packages/flutter_riverpod"><img src="https://img.shields.io/badge/flutter__riverpod-3.5.0-0553B1?style=flat-square" alt="flutter_riverpod" /></a>
   <a href="https://pub.dev/packages/flutter_blue_plus"><img src="https://img.shields.io/badge/flutter__blue__plus-2.3.16-0082FC?style=flat-square" alt="flutter_blue_plus" /></a>
-  <a href="https://pub.dev/packages/sqflite"><img src="https://img.shields.io/badge/sqflite-2.4.6-003B57?style=flat-square" alt="sqflite" /></a>
-  <a href="https://pub.dev/packages/sentry_flutter"><img src="https://img.shields.io/badge/sentry__flutter-10.7.0-362D59?style=flat-square" alt="sentry_flutter" /></a>
+  <a href="https://pub.dev/packages/sqflite"><img src="https://img.shields.io/badge/sqflite-2.4.7-003B57?style=flat-square" alt="sqflite" /></a>
+  <a href="https://pub.dev/packages/sentry_flutter"><img src="https://img.shields.io/badge/sentry__flutter-10.8.0-362D59?style=flat-square" alt="sentry_flutter" /></a>
   <a href="https://pub.dev/packages/flex_color_scheme"><img src="https://img.shields.io/badge/flex__color__scheme-9.0.0-7C3AED?style=flat-square" alt="flex_color_scheme" /></a>
   <a href="https://pub.dev/packages/material_ui"><img src="https://img.shields.io/badge/material__ui-1.12.0-1E88E5?style=flat-square" alt="material_ui" /></a>
-  <a href="https://pub.dev/packages/http"><img src="https://img.shields.io/badge/http-1.6.0-0175C2?style=flat-square" alt="http" /></a>
+  <a href="https://pub.dev/packages/http"><img src="https://img.shields.io/badge/http-1.7.0-0175C2?style=flat-square" alt="http" /></a>
   <a href="https://pub.dev/packages/permission_handler"><img src="https://img.shields.io/badge/permission__handler-13.1.1-3DDC84?style=flat-square" alt="permission_handler" /></a>
   <a href="https://pub.dev/packages/audioplayers"><img src="https://img.shields.io/badge/audioplayers-6.8.1-F97316?style=flat-square" alt="audioplayers" /></a>
-  <a href="https://pub.dev/packages/file_picker"><img src="https://img.shields.io/badge/file__picker-13.5.0-0EA5E9?style=flat-square" alt="file_picker" /></a>
+  <a href="https://pub.dev/packages/file_picker"><img src="https://img.shields.io/badge/file__picker-13.6.1-0EA5E9?style=flat-square" alt="file_picker" /></a>
   <a href="https://pub.dev/packages/package_info_plus"><img src="https://img.shields.io/badge/package__info__plus-10.2.2-0EA5E9?style=flat-square" alt="package_info_plus" /></a>
   <a href="https://pub.dev/packages/flutter_slidable"><img src="https://img.shields.io/badge/flutter__slidable-5.2.0-14B8A6?style=flat-square" alt="flutter_slidable" /></a>
 </p>
@@ -319,8 +319,8 @@ These packages are used in the project (versions as in [`pubspec.yaml`](./box_se
 |---|:-:|---|
 | [async](https://pub.dev/packages/async) | `^2.13.1` | Utilities for streams and asynchronous code |
 | [intl](https://pub.dev/packages/intl) | `^0.20.3` | Date, time and number formatting |
-| [uuid](https://pub.dev/packages/uuid) | `^4.6.0` | Unique identifiers for matches and events |
-| [sqflite](https://pub.dev/packages/sqflite) | `^2.4.6` | Local SQLite database |
+| [uuid](https://pub.dev/packages/uuid) | `^4.7.0` | Unique identifiers for matches and events |
+| [sqflite](https://pub.dev/packages/sqflite) | `^2.4.7` | Local SQLite database |
 | [shared_preferences](https://pub.dev/packages/shared_preferences) | `^2.5.6` | Persisting user settings |
 | [path](https://pub.dev/packages/path) | `^1.9.1` | File path handling |
 | [path_provider](https://pub.dev/packages/path_provider) | `^2.1.6` | Locating system folders (e.g. for the database) |
@@ -367,11 +367,11 @@ These packages are used in the project (versions as in [`pubspec.yaml`](./box_se
 
 | Package | Version | Use in the project |
 |---|:-:|---|
-| [sentry_flutter](https://pub.dev/packages/sentry_flutter) | `^10.7.0` | Error reporting and performance monitoring |
+| [sentry_flutter](https://pub.dev/packages/sentry_flutter) | `^10.8.0` | Error reporting and performance monitoring |
 | [package_info_plus](https://pub.dev/packages/package_info_plus) | `^10.2.2` | App version and package information |
-| [file_picker](https://pub.dev/packages/file_picker) | `^13.5.0` | Picking files from the device (e.g. database import) |
+| [file_picker](https://pub.dev/packages/file_picker) | `^13.6.1` | Picking files from the device (e.g. database import) |
 | 🆕 [flutter_dotenv](https://pub.dev/packages/flutter_dotenv) | `^6.0.2` | Environment variables from a `.env` file |
-| 🆕 [http](https://pub.dev/packages/http) | `^1.6.0` | Sending punches (JSON) to the Node.js Web Server |
+| 🆕 [http](https://pub.dev/packages/http) | `^1.7.0` | Sending punches (JSON) to the Node.js Web Server |
 | 🆕 [url_launcher](https://pub.dev/packages/url_launcher) | `^6.3.3` | Opening external links from the app |
 
 </details>
@@ -597,7 +597,7 @@ _The Android app (Flutter/Dart) is the central control and data-collection unit.
 
 **Required Tools:**
 - Android Studio or VS Code
-- Flutter SDK **≥ 3.50.2** & Dart SDK **≥ 3.14.2**
+- Flutter SDK **≥ 3.50.3** & Dart SDK **≥ 3.14.3**
 - Android device (e.g. Honor10Lite with Android 10)
 
 **Installation Steps:**
