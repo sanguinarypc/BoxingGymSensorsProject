@@ -15,7 +15,7 @@
 
 <br>
 
-<a href="https://github.com/sanguinarypc/BoxingGymSensorsProject"><img src="https://img.shields.io/badge/version-1.0.55-7C3AED?style=for-the-badge" alt="Version 1.0.55" /></a>
+<a href="https://github.com/sanguinarypc/BoxingGymSensorsProject"><img src="https://img.shields.io/badge/version-1.0.56-7C3AED?style=for-the-badge" alt="Version 1.0.56" /></a>
 <a href="https://flutter.dev/"><img src="https://img.shields.io/badge/Flutter-3.50.3-02569B?style=for-the-badge&logo=flutter&logoColor=white" alt="Flutter 3.50.3" /></a>
 <a href="https://dart.dev/"><img src="https://img.shields.io/badge/Dart-3.14.3-0175C2?style=for-the-badge&logo=dart&logoColor=white" alt="Dart 3.14.3" /></a>
 <a href="https://developer.android.com/"><img src="https://img.shields.io/badge/Android-App-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android" /></a>
@@ -294,7 +294,7 @@
 
 ## 📦 Dependencies — Modules
 
-**Τεχνολογίες & Dependencies** — εφαρμογή `box_sensors` **v1.0.55+55** ([`pubspec.yaml`](./box_sensors/pubspec.yaml))
+**Τεχνολογίες & Dependencies** — εφαρμογή `box_sensors` **v1.0.56+56** ([`pubspec.yaml`](./box_sensors/pubspec.yaml))
 
 <p align="left">
   <a href="https://pub.dev/packages/flutter_riverpod"><img src="https://img.shields.io/badge/flutter__riverpod-3.5.0-0553B1?style=flat-square" alt="flutter_riverpod" /></a>
