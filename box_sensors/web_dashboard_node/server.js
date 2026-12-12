@@ -164,9 +164,9 @@ app.post('/api/data', (req, res) => {
     }
 
 
-    // Deduping / Ghost Punch Filter
-    // Check if the latest punch is identical in device/action and received very recently (< 500ms)
-    // Or if the timestamp from Flutter is identical.
+    // Deduping: ignore a repeat of the latest punch (identical source timestamp).
+    // No time-based debounce here: the ESP32 already debounces (200 ms), and a
+    // 250 ms server debounce dropped real punches (journal, 12/12/2026).
     if (currentData.length > 0) {
         const last = currentData[currentData.length - 1]; // Append mode (last is new)? No, usually push adds to end.
         // Wait, currentData.push adds to end. So [length-1] is the last one.
@@ -177,13 +177,6 @@ app.post('/api/data', (req, res) => {
         if (lastPunch.time === newData.time && lastPunch.device === newData.device && lastPunch.punchBy === newData.punchBy) {
             console.log("Ignored Duplicate (Source Timestamp match):", newData.id);
             return res.json({ success: true, message: "Ignored duplicate" });
-        }
-
-        // 2. Debounce Check (Hardware Bounce < 250ms)
-        const timeDiff = new Date(newData.receivedAt).getTime() - new Date(lastPunch.receivedAt).getTime();
-        if (lastPunch.punchBy === newData.punchBy && timeDiff < 250) {
-            console.log("Ignored Ghost Punch (Debounce < 250ms):", timeDiff);
-            return res.json({ success: true, message: "Ignored ghost punch" });
         }
     }
 
