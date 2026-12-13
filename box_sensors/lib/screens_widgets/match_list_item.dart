@@ -69,6 +69,26 @@ class MatchListItem extends StatelessWidget {
             onPressed: (_) async {
               // Capture messenger BEFORE the await
               final messenger = ScaffoldMessenger.of(context);
+              final confirmed = await showDialog<bool>(
+                context: context,
+                builder: (BuildContext ctx) => AlertDialog(
+                  title: const Text('Delete Match?'),
+                  content: const Text(
+                    'This will permanently delete this match with all its rounds and punches. Continue?',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx, false),
+                      child: const Text('No'),
+                    ),
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: const Text('Yes'),
+                    ),
+                  ],
+                ),
+              );
+              if (confirmed != true) return;
               try {
                 await dbHelper.deleteMatch(match['id']);
                 onRefresh();

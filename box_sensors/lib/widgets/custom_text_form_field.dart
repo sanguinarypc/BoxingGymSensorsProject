@@ -7,6 +7,7 @@ class CustomTextFormField extends StatelessWidget {
   final TextInputType keyboardType;
   final String? Function(String?)? validator;
   final IconData? suffixIcon;  // <-- add this field
+  final bool autocorrect; // false for URLs: the keyboard must not change them
 
   const CustomTextFormField({
     super.key,
@@ -15,6 +16,7 @@ class CustomTextFormField extends StatelessWidget {
     this.keyboardType = TextInputType.text,
     this.validator,
     this.suffixIcon,           // <-- make it optional
+    this.autocorrect = true,
   });
 
   @override
@@ -23,6 +25,8 @@ class CustomTextFormField extends StatelessWidget {
     return TextFormField(
       controller: controller,
       keyboardType: keyboardType,
+      autocorrect: autocorrect,
+      enableSuggestions: autocorrect,
       validator: validator,
       style: const TextStyle(fontSize: 14),
       decoration: InputDecoration(

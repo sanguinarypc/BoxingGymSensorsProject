@@ -121,7 +121,8 @@ class DataDistributionService {
       );
 
       debugPrint("🧹 Requesting Web Server Reset: $uri");
-      final response = await http.get(uri);
+      // Same 5 s limit as sendToWebServer: the match start waits for this.
+      final response = await http.get(uri).timeout(const Duration(seconds: 5));
 
       if (response.statusCode == 200) {
         debugPrint("✅ 🧹 Web Server data cleared successfully.");

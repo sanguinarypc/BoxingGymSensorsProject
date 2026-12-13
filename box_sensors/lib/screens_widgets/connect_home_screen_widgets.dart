@@ -39,14 +39,21 @@ class _ConnectHomeScreenWidgetsState
   }
 
   @override
-  void initState() {
-    super.initState();
-    final bluetoothManager = ref.read(bluetoothManagerProvider);
-    _periodicConnectedUpdateTimer = Timer.periodic(const Duration(seconds: 2), (
-      timer,
-    ) async {
-      await bluetoothManager.updateRSSIForConnectedDevices();
-    });
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Read the signal only while the Connect tab is on screen (#10).
+    if (Visibility.of(context)) {
+      final bluetoothManager = ref.read(bluetoothManagerProvider);
+      _periodicConnectedUpdateTimer ??= Timer.periodic(
+        const Duration(seconds: 2),
+        (_) async {
+          await bluetoothManager.updateRSSIForConnectedDevices();
+        },
+      );
+    } else {
+      _periodicConnectedUpdateTimer?.cancel();
+      _periodicConnectedUpdateTimer = null;
+    }
   }
 
   @override

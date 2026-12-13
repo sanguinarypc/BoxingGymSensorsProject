@@ -80,6 +80,7 @@ class _StartMatchScreenState extends ConsumerState<StartMatchScreen> {
     try {
       final eventId = await dbHelper.insertEvent(matchId: current?['id'] ?? 0);
       timerState.initialize(dbHelper, mgr, current?['id'], eventId);
+      timerState.resetServerDataEarly();
     } catch (e, st) {
       _captureSentryException(e, stackTrace: st);
     }

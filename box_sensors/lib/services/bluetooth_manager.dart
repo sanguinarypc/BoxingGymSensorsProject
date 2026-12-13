@@ -640,6 +640,8 @@ class BluetoothManager with ChangeNotifier {
       );
       connectedBluetoothDevices[deviceKey] =
           device; // Stores the connected device object.
+      // A new connection: search its writable characteristics again.
+      _writableCharacteristics.remove(device.remoteId.str);
       _updateDeviceConnectionStatus(
         deviceKey,
         true,
@@ -1143,52 +1145,64 @@ class BluetoothManager with ChangeNotifier {
     }
   }
 
+  // Writable characteristics found on each device, so a send (e.g. every punch)
+  // does not search the device's services again. Forgotten when the device
+  // connects again and when a write fails, so the next send searches anew.
+  final Map<String, List<BluetoothCharacteristic>> _writableCharacteristics =
+      {};
+
   // Sends a message to a specific device by discovering its writable characteristics.
   Future<void> _sendMessageToDevice(
     BluetoothDevice device, // The target Bluetooth device.
     String deviceName, // The name of the target device.
     String message, // The message string to send.
   ) async {
+    final cacheKey = device.remoteId.str;
     try {
-      final services = await device
-          .discoverServices(); // Discovers services on the device.
+      var writable = _writableCharacteristics[cacheKey];
+      if (writable == null) {
+        final services = await device
+            .discoverServices(); // Discovers services on the device.
+        writable = [
+          for (final service in services)
+            for (final characteristic in service.characteristics)
+              if (characteristic.properties.write) characteristic,
+        ];
+        for (final characteristic in writable) {
+          debugPrint(
+            "Discovered writable characteristic ${characteristic.uuid} on $deviceName",
+          );
+        }
+        if (writable.isNotEmpty) _writableCharacteristics[cacheKey] = writable;
+      }
       final List<Future<void>> writeFutures =
           []; // List to hold write operations.
-      for (var service in services) {
-        // Iterates through services.
-        for (var characteristic in service.characteristics) {
-          // Iterates through characteristics.
-          if (characteristic.properties.write) {
-            // Checks if the characteristic is writable.
-            debugPrint(
-              "Discovered writable characteristic ${characteristic.uuid} on $deviceName",
-            );
-            // Adds the write operation to the list of futures.
-            writeFutures.add(
-              characteristic
-                  .write(
-                    utf8.encode(message),
-                    withoutResponse: false,
-                  ) // Writes the message.
-                  .then(
-                    // On successful write.
-                    (_) => debugPrint(
-                      "Message sent to $deviceName via ${characteristic.uuid}: $message",
-                    ),
-                  )
-                  .catchError((error, stackTrace) {
-                    // On write error.
-                    debugPrint(
-                      "Error sending message via ${characteristic.uuid} on $deviceName: $error",
-                    );
-                    _captureSentryException(
-                      error,
-                      stackTrace: stackTrace,
-                    ); // Reports error to Sentry.
-                  }),
-            );
-          }
-        }
+      for (final characteristic in writable) {
+        // Adds the write operation to the list of futures.
+        writeFutures.add(
+          characteristic
+              .write(
+                utf8.encode(message),
+                withoutResponse: false,
+              ) // Writes the message.
+              .then(
+                // On successful write.
+                (_) => debugPrint(
+                  "Message sent to $deviceName via ${characteristic.uuid}: $message",
+                ),
+              )
+              .catchError((error, stackTrace) {
+                // On write error: search the device again on the next send.
+                _writableCharacteristics.remove(cacheKey);
+                debugPrint(
+                  "Error sending message via ${characteristic.uuid} on $deviceName: $error",
+                );
+                _captureSentryException(
+                  error,
+                  stackTrace: stackTrace,
+                ); // Reports error to Sentry.
+              }),
+        );
       }
       // If no writable characteristics were found.
       if (writeFutures.isEmpty) {

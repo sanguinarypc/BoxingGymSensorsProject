@@ -192,6 +192,15 @@ class _MatchEventTypesScreenState
                                     ],
                                   ),
                                 ),
+                                Text(
+                                  event['finishedAtRound'] == null
+                                      ? 'Finished: —'
+                                      : 'Finished: Round ${event['finishedAtRound']} of ${widget.match['rounds']} · Time ${event['totalTime']}',
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    color: theme.colorScheme.onSurface,
+                                  ),
+                                ),
                                 if (counts != null)
                                   Text(
                                     'Punches ➜ ${DeviceConfig.blueBoxer}: ${counts[DeviceConfig.blueBoxer] ?? 0} - '

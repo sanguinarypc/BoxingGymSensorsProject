@@ -114,7 +114,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
         });
       }
     } catch (e) {
-      debugPrint('Error loading settings: \$e');
+      debugPrint('Error loading settings: $e');
       _showSnackBar('Failed to load settings.');
     } finally {
       if (mounted) _safeSetState(() => isLoading = false);
@@ -192,7 +192,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
       if (!mounted) return;
       _showSnackBar('Settings saved successfully.');
     } catch (e) {
-      debugPrint('Error saving settings: \$e');
+      debugPrint('Error saving settings: $e');
       if (mounted) _showSnackBar('Failed to save settings.');
     } finally {
       if (mounted) _safeSetState(() => isLoading = false);
@@ -201,16 +201,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
 
   Future<void> _insertSampleData() async {
     try {
-      await dbHelper.insertSampleMatches();
+      final added = await dbHelper.insertSampleMatches();
       if (!mounted) return;
-      _showSnackBar('Sample data inserted successfully.');
+      _showSnackBar(added == 0
+          ? 'All sample matches already exist.'
+          : added == 1
+          ? '1 sample match added.'
+          : '$added sample matches added.');
       ///// ignore: unused_result
       ///ref.refresh(matchesFutureProvider);
       ref.invalidate(matchesFutureProvider);
 
       widget.onTabChange(1);
     } catch (e) {
-      if (mounted) _showSnackBar('Failed to insert sample data: \$e');
+      if (mounted) _showSnackBar('Failed to insert sample data: $e');
     }
   }
 
@@ -531,6 +535,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                                 webServerUrlController: webServerUrlController,
                                 isLoading: isLoading,
                                 onSave: _saveSettings,
+                                dbHelper: dbHelper,
                               ),
                               SampleDataCard(
                                 theme: theme,

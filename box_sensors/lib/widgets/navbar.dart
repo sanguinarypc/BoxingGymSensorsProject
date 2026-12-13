@@ -7,6 +7,8 @@ import 'package:box_sensors/Themes/theme_selection.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'dart:ui'; // For BackdropFilter
 import 'package:flutter/services.dart'; // For Clipboard
+import 'package:box_sensors/services/database_helper.dart';
+import 'package:box_sensors/utils/device_config.dart';
 // import 'package:flutter/services.dart';
 
 /// A simple widget that merges two icons into one.
@@ -198,10 +200,13 @@ class NavBar extends StatelessWidget {
                       'Web Dashboard',
                       style: TextStyle(color: theme.colorScheme.onSurface),
                     ),
-                    onTap: () {
+                    onTap: () async {
+                      // Read the URL before closing the drawer.
+                      final pageUrl = await _dashboardPageUrl();
+                      if (!context.mounted) return;
                       _safeAction(context, () {
                         Navigator.pop(context);
-                        _showWebDashboardDialog(context);
+                        _showWebDashboardDialog(context, pageUrl);
                       });
                     },
                   ),
@@ -239,8 +244,23 @@ void showAboutDialogAnimation(BuildContext context) {
   );
 }
 
+/// The dashboard page for the Web Server URL saved in Settings:
+/// ".../api/data" (Node) -> ".../", ".../receiver.php" (PHP) -> ".../".
+Future<String> _dashboardPageUrl() async {
+  String apiUrl = DeviceConfig.webServerUrl;
+  try {
+    final settings = await DatabaseHelper().fetchSettings();
+    apiUrl = settings?['webServerUrl'] as String? ?? apiUrl;
+    final uri = Uri.parse(apiUrl);
+    return uri.resolve(uri.path.endsWith('/api/data') ? '../' : '.').toString();
+  } catch (e) {
+    debugPrint("Error reading dashboard URL: $e");
+    return Uri.parse(DeviceConfig.webServerUrl).resolve('../').toString();
+  }
+}
+
 /// Dialog to show Web Dashboard info with Premium Design
-void _showWebDashboardDialog(BuildContext context) {
+void _showWebDashboardDialog(BuildContext context, String pageUrl) {
   final theme = Theme.of(context);
   final isDark = theme.brightness == Brightness.dark;
   // Use theme colors for gradient
@@ -351,7 +371,7 @@ void _showWebDashboardDialog(BuildContext context) {
                   children: [
                     Expanded(
                       child: SelectableText(
-                        'https://boxing-dashboard.ndimitrakarakos.gr/',
+                        pageUrl,
                         style: TextStyle(
                           fontFamily: 'monospace',
                           fontSize: 13,
@@ -366,10 +386,7 @@ void _showWebDashboardDialog(BuildContext context) {
                     InkWell(
                       onTap: () {
                         Clipboard.setData(
-                          const ClipboardData(
-                            text:
-                                'https://boxing-dashboard.ndimitrakarakos.gr/',
-                          ),
+                          ClipboardData(text: pageUrl),
                         );
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
@@ -450,9 +467,7 @@ void _showWebDashboardDialog(BuildContext context) {
                         child: InkWell(
                           borderRadius: BorderRadius.circular(16),
                           onTap: () async {
-                            final Uri url = Uri.parse(
-                              'https://boxing-dashboard.ndimitrakarakos.gr/',
-                            );
+                            final Uri url = Uri.parse(pageUrl);
                             try {
                               if (!await launchUrl(
                                 url,

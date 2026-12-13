@@ -42,11 +42,24 @@ class TimerState with ChangeNotifier {
 
   bool _disposed = false; // Track if the notifier is disposed.
 
+  // Dashboard reset, sent when Start is pressed (before the "Get Ready!" countdown).
+  Future<void>? _serverReset;
+
   // ─── Your safe‐call helper ─────────────────────────────────────────────────
   void _safeCall(void Function() fn) {
     if (_disposed) return;
     try {
       fn();
+    } catch (e, st) {
+      debugPrint("TimerState caught: $e\n$st");
+    }
+  }
+
+  // Same as _safeCall, for async work: also catches errors after an await.
+  Future<void> _safeCallAsync(Future<void> Function() fn) async {
+    if (_disposed) return;
+    try {
+      await fn();
     } catch (e, st) {
       debugPrint("TimerState caught: $e\n$st");
     }
@@ -106,6 +119,12 @@ class TimerState with ChangeNotifier {
     notifyListeners();
   });
 
+  /// Tells the dashboard a match is starting, as soon as Start is pressed,
+  /// so it is ready before the "Get Ready!" countdown ends.
+  void resetServerDataEarly() => _safeCall(() {
+    _serverReset = _bluetoothManager.resetServerData();
+  });
+
   /// Formats seconds into "mm:ss:00" format to match the punch data format (mm:ss:cs).
   /// We assume 00 centiseconds for these system events as they happen on the second tick.
   String _formatSystemTime(int totalSeconds) {
@@ -118,7 +137,7 @@ class TimerState with ChangeNotifier {
 
   /// Called once to kick off Round 1 and every subsequent round via the callback.
   void startCountdown(VoidCallback sendStartRoundCallback) =>
-      _safeCall(() async {
+      _safeCallAsync(() async {
         _sendSettingsAndStartRoundCallback = sendStartRoundCallback;
         _matchState = MatchState.running;
         _round = 1;
@@ -130,9 +149,12 @@ class TimerState with ChangeNotifier {
         notifyListeners();
 
         _insertRound();
-        // Reset server data if this is the start of the match (Round 1)
+        // Reset server data if this is the start of the match (Round 1).
+        // It was already sent when Start was pressed; only wait for it to finish,
+        // so RoundStart reaches the dashboard after the reset.
         if (_round == 1) {
-          await _bluetoothManager.resetServerData();
+          await (_serverReset ?? _bluetoothManager.resetServerData());
+          _serverReset = null;
         }
         _bluetoothManager.sendSystemEvent(
           _round,
@@ -153,7 +175,7 @@ class TimerState with ChangeNotifier {
               if (_round < rounds) {
                 _startBreak();
               } else {
-                _endMatch();
+                _safeCallAsync(_endMatch);
               }
             }
           });
@@ -185,7 +207,7 @@ class TimerState with ChangeNotifier {
           if (_round < rounds) {
             _startBreak();
           } else {
-            _endMatch();
+            _safeCallAsync(_endMatch);
           }
         }
       });
@@ -214,7 +236,7 @@ class TimerState with ChangeNotifier {
             _startRound();
           } else {
             _round--;
-            _endMatch();
+            _safeCallAsync(_endMatch);
           }
         }
         notifyListeners();
@@ -223,17 +245,30 @@ class TimerState with ChangeNotifier {
   });
 
   /// Ends the match.
-  void endMatch() => _safeCall(_endMatch);
+  void endMatch() => _safeCallAsync(_endMatch);
 
   /// Manually ends the match.
-  void endMatchManually() => _safeCall(_endMatch);
+  void endMatchManually() => _safeCallAsync(_endMatch);
 
   Future<void> _endMatch() async {
     _timer?.cancel();
+    // Only a game that was really running has a finish to save (a late
+    // "Completed" from a sensor must not overwrite it).
+    final bool wasPlaying =
+        _matchState != MatchState.ended &&
+        _matchState != MatchState.notStarted;
 
     // Calculate elapsed time (Round Duration - Remaining)
     // If ending manually, countdown has value. If ended naturally, countdown is 0.
-    final int elapsedSeconds = roundTime - _countdown;
+    // In a break (or paused in a break) the countdown is the break's, and the
+    // round has already run in full.
+    final bool inBreak =
+        _matchState == MatchState.breakTime ||
+        (_matchState == MatchState.paused &&
+            _previousState == MatchState.breakTime);
+    final int elapsedSeconds = inBreak ? roundTime : roundTime - _countdown;
+    // The round the match stopped in (in a break: the round just finished).
+    final int endedRound = _round;
 
     _matchState = MatchState.ended;
     _countdown = 0;
@@ -241,10 +276,23 @@ class TimerState with ChangeNotifier {
     resetButtonStates();
 
     _bluetoothManager.sendSystemEvent(
-      rounds,
+      endedRound,
       "MatchEnd",
       timestamp: _formatSystemTime(elapsedSeconds), // timestamp: _formatSystemTime(0),
     );
+
+    if (_eventId != null && wasPlaying) {
+      try {
+        // Fight time: the full rounds before this one plus this round's part.
+        final int fightSeconds = (endedRound - 1) * roundTime + elapsedSeconds;
+        final String fightTime =
+            '${(fightSeconds ~/ 60).toString().padLeft(2, '0')}:'
+            '${(fightSeconds % 60).toString().padLeft(2, '0')}';
+        await _dbHelper.updateEventFinish(_eventId!, endedRound, fightTime);
+      } catch (e) {
+        debugPrint("Error saving game finish: $e");
+      }
+    }
 
     if (_eventId != null) {
       try {
@@ -299,12 +347,12 @@ class TimerState with ChangeNotifier {
               if (_round <= rounds) {
                 _startRound();
               } else {
-                _endMatch();
+                _safeCallAsync(_endMatch);
               }
             } else if (_round < rounds) {
               _startBreak();
             } else {
-              _endMatch();
+              _safeCallAsync(_endMatch);
             }
           }
           notifyListeners();

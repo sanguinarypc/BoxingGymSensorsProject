@@ -5,6 +5,7 @@ import 'package:path/path.dart'; // Provides utilities for manipulating file pat
 import 'package:path_provider/path_provider.dart'; // Plugin for finding commonly used locations on the filesystem.
 import 'package:uuid/uuid.dart'; // Plugin for generating UUIDs (Universally Unique Identifiers).
 import 'package:box_sensors/utils/device_config.dart';
+import 'package:flutter/foundation.dart'; // debugPrint
 
 // Helper class for managing SQLite database operations.
 // Implements a singleton pattern to ensure only one instance handles the database.
@@ -56,6 +57,8 @@ class DatabaseHelper {
         // Ensure foreign key constraints are enabled every time the database is opened.
         // This is crucial for maintaining relational integrity.
         await db.execute("PRAGMA foreign_keys = ON");
+        await _ensureWebServersTable(db);
+        await _ensureEventFinishColumns(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -171,6 +174,128 @@ class DatabaseHelper {
       CREATE INDEX IF NOT EXISTS idx_messages_match_id
       ON messages(matchId, id DESC)
     ''');
+  }
+
+  /// Dead test address: nothing answers there, so no dashboard gets the data.
+  static const String testNoDashboardUrl = 'http://10.255.255.1/api/data';
+
+  // How each played game ended: the round it stopped in and the fight time
+  // (breaks not counted). Added when the database opens, like web_servers,
+  // so older databases and imports get them; old games stay empty (null).
+  Future<void> _ensureEventFinishColumns(Database db) async {
+    try {
+      final columns = (await db.rawQuery('PRAGMA table_info(events)'))
+          .map((row) => row['name'])
+          .toSet();
+      if (!columns.contains('finishedAtRound')) {
+        await db.execute('ALTER TABLE events ADD COLUMN finishedAtRound INTEGER');
+      }
+      if (!columns.contains('totalTime')) {
+        await db.execute('ALTER TABLE events ADD COLUMN totalTime TEXT');
+      }
+    } catch (e) {
+      debugPrint('Could not add the game finish columns: $e');
+    }
+  }
+
+  // Saved dashboard addresses for the list in Settings. Created when the
+  // database opens (no version bump), so new installs, updated apps and
+  // imported databases all get it. A failure here must never stop the
+  // database from opening.
+  Future<void> _ensureWebServersTable(Database db) async {
+    try {
+      final exists = await db.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'web_servers'",
+      );
+      if (exists.isNotEmpty) return;
+      await db.transaction((txn) async {
+        await txn.execute('''
+          CREATE TABLE web_servers(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            url TEXT NOT NULL UNIQUE
+          )
+        ''');
+        await txn.insert('web_servers', {
+          'name': 'Live dashboard',
+          'url': DeviceConfig.webServerUrl,
+        });
+        await txn.insert('web_servers', {
+          'name': 'Test - no dashboard',
+          'url': testNoDashboardUrl,
+        });
+        // Keep an address already in use that is not one of the above.
+        final rows = await txn.query(
+          'settings',
+          columns: ['webServerUrl'],
+          where: 'id = ?',
+          whereArgs: [1],
+        );
+        final current = rows.isEmpty
+            ? null
+            : rows.first['webServerUrl'] as String?;
+        if (current != null && current.trim().isNotEmpty) {
+          await txn.insert('web_servers', {
+            'name': 'Saved server',
+            'url': current.trim(),
+          }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        }
+      });
+    } catch (e) {
+      debugPrint("Could not create the web_servers list: $e");
+    }
+  }
+
+  /// The saved dashboard addresses, oldest first.
+  Future<List<Map<String, dynamic>>> fetchWebServers() async {
+    final db = await database;
+    return db.query('web_servers', orderBy: 'id');
+  }
+
+  /// Adds (id == null) or changes a saved address.
+  /// Returns false if the URL is already in the list.
+  Future<bool> saveWebServer({
+    int? id,
+    required String name,
+    required String url,
+  }) async {
+    final db = await database;
+    final values = {'name': name, 'url': url};
+    try {
+      if (id == null) {
+        await db.insert('web_servers', values);
+      } else {
+        await db.update(
+          'web_servers',
+          values,
+          where: 'id = ?',
+          whereArgs: [id],
+        );
+      }
+      return true;
+    } on DatabaseException catch (e) {
+      if (e.isUniqueConstraintError()) return false;
+      rethrow;
+    }
+  }
+
+  /// Removes a saved address from the list (the setting itself is not changed).
+  Future<void> deleteWebServer(int id) async {
+    final db = await database;
+    await db.delete('web_servers', where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// Changes only the dashboard URL in the settings row.
+  /// Returns false if there is no settings row.
+  Future<bool> updateWebServerUrl(String url) async {
+    final db = await database;
+    final count = await db.update(
+      'settings',
+      {'webServerUrl': url},
+      where: 'id = ?',
+      whereArgs: [1],
+    );
+    return count > 0;
   }
 
   /// Closes the underlying SQLite database.
@@ -413,10 +538,6 @@ class DatabaseHelper {
     required String matchName,
     required String matchDate,
     required int rounds,
-    required int
-    finishedAtRound, // The round number at which the match concluded.
-    required String
-    totalTime, // Total duration of the match (e.g., formatted string).
     required int roundTime,
     required int breakTime,
     required int id, // The ID of the match to be updated.
@@ -431,8 +552,6 @@ class DatabaseHelper {
         'matchName': matchName,
         'matchDate': matchDate,
         'rounds': rounds,
-        'finishedAtRound': finishedAtRound,
-        'totalTime': totalTime,
         'roundTime': roundTime,
         'breakTime': breakTime,
       },
@@ -464,7 +583,8 @@ class DatabaseHelper {
 
   // Inserts a predefined list of sample matches into the database.
   // Useful for testing, development, or providing initial data.
-  Future<void> insertSampleMatches() async {
+  // Skips samples whose name already exists; returns how many were added.
+  Future<int> insertSampleMatches() async {
     final db = await database; // Get a reference to the database.
 
     // A list of maps, where each map represents a sample match's data.
@@ -545,9 +665,20 @@ class DatabaseHelper {
     ];
 
     // Iterate through the list of sample matches and insert each one into the 'matches' table.
+    int added = 0;
     for (var match in sampleMatches) {
+      final existing = await db.query(
+        'matches',
+        columns: ['id'],
+        where: 'matchName = ?',
+        whereArgs: [match['matchName']],
+        limit: 1,
+      );
+      if (existing.isNotEmpty) continue;
       await db.insert('matches', match);
+      added++;
     }
+    return added;
   }
 
   // ------------------- Event Table Methods -------------------
@@ -610,6 +741,21 @@ class DatabaseHelper {
       where:
           'id = ?', // Condition for the update: target the row with the given eventId.
       whereArgs: [eventId], // Argument for the condition.
+    );
+  }
+
+  /// Saves how a game ended: the round it stopped in and the fight time ("mm:ss").
+  Future<void> updateEventFinish(
+    String eventId,
+    int finishedAtRound,
+    String totalTime,
+  ) async {
+    final db = await database;
+    await db.update(
+      'events',
+      {'finishedAtRound': finishedAtRound, 'totalTime': totalTime},
+      where: 'id = ?',
+      whereArgs: [eventId],
     );
   }
 
