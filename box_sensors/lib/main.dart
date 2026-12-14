@@ -7,6 +7,7 @@ import 'package:box_sensors/services/riverpod_imports.dart';
 import 'package:box_sensors/services/providers.dart';
 import 'package:box_sensors/Themes/theme_provider.dart';
 import 'package:box_sensors/widgets/my_app.dart';
+import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:box_sensors/utils/orientation_gate.dart'; // OrientationGate
@@ -81,6 +82,8 @@ Future<void> requestAllPermissionsOnce() async {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // One BLE queue per device: BoxerServer writes must not delay the sensors.
+  FlutterBluePlus.setOperationQueueMode(OperationQueueMode.perDevice);
   await SystemUi.configure();
 
   // Φορτώνουμε .env αν υπάρχει (για ό,τι άλλο χρησιμοποιείς).

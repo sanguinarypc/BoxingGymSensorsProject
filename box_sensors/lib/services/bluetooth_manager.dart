@@ -36,7 +36,7 @@ class BluetoothManager with ChangeNotifier {
   // Stores the ID of the currently active match. Null if no match is active.
   int? _currentMatchId;
   // Flag indicating whether a service discovery process is currently underway.
-  bool _isDiscoveringServices = false;
+  final Set<String> _discoveringServices = {}; // Devices being discovered.
   // Flag to check if the BluetoothManager instance has been disposed, to prevent operations on a disposed object.
   bool _disposed = false; // For safety checks.
   // Flag to control whether the manager should automatically attempt to reconnect to a device if it disconnects.
@@ -548,7 +548,11 @@ class BluetoothManager with ChangeNotifier {
         final name = r.device.platformName
             .trim(); // Gets the trimmed device name.
         // Skips if the device is not a target device or is already connected.
-        if (!targetDevices.contains(name) || isDeviceConnected(name)) continue;
+        if (!targetDevices.contains(name) ||
+            isDeviceConnected(name) ||
+            _connecting.contains(name)) {
+          continue;
+        }
 
         debugPrint("Queued connect attempt for $name");
         // Asynchronously attempts to connect to the device and potentially stops the scan if all targets are connected.
@@ -586,7 +590,12 @@ class BluetoothManager with ChangeNotifier {
   ) async {
     debugPrint("Attempting to connect to $name…");
     try {
-      await connectToDevice(device); // Calls the main connection logic.
+      // Up to 3 tries: a connect sometimes times out, and the scan does not
+      // offer the same device again (#18).
+      for (var attempt = 1; attempt <= 3; attempt++) {
+        await connectToDevice(device); // Calls the main connection logic.
+        if (isDeviceConnected(name)) break;
+      }
       debugPrint(
         isDeviceConnected(name)
             ? "Connected to $name successfully."
@@ -608,9 +617,91 @@ class BluetoothManager with ChangeNotifier {
     }
   }
 
-  /// Connect to a device.
-  // Core logic for connecting to a Bluetooth device, handling reconnection, MTU requests, and service discovery.
+  // Devices with a reconnect loop running, so a device never gets two.
+  final Set<String> _reconnecting = {};
+
+  // Set by TimerState from Start Match until the match ends.
+  bool _matchInProgress = false;
+  void setMatchInProgress(bool value) => _matchInProgress = value;
+
+  /// Reconnects a device that dropped (#6). During a match it keeps trying
+  /// every second until the match ends; outside a match it tries 8 times in
+  /// about 2 minutes.
+  Future<void> _reconnectWithRetries(
+    BluetoothDevice device,
+    String deviceKey,
+  ) async {
+    if (!_reconnecting.add(deviceKey)) return;
+    const idleDelays = [1, 2, 4, 8, 15, 30, 30, 30]; // seconds
+    var attempt = 0;
+    try {
+      while (true) {
+        final inMatch = _matchInProgress;
+        if (!inMatch && attempt >= idleDelays.length) {
+          debugPrint("Gave up reconnecting to $deviceKey after $attempt attempts.");
+          return;
+        }
+        await Future.delayed(
+          Duration(seconds: inMatch ? 1 : idleDelays[attempt]),
+        );
+        if (_disposed || !_shouldAutoReconnect) return; // user disconnected
+        if (connectedBluetoothDevices[deviceKey] != null) return; // back
+        // Outside a match only while the app is on screen, as before.
+        if (!inMatch &&
+            WidgetsBinding.instance.lifecycleState !=
+                AppLifecycleState.resumed) {
+          continue;
+        }
+        attempt++;
+        debugPrint(
+          "Reconnect attempt $attempt to $deviceKey${inMatch ? ' (match)' : ''}...",
+        );
+        await connectToDevice(device);
+        if (connectedBluetoothDevices[deviceKey] != null) {
+          debugPrint("Reconnected to $deviceKey after $attempt attempt(s).");
+          return;
+        }
+      }
+    } catch (e, stackTrace) {
+      debugPrint("Reconnection to $deviceKey failed: $e");
+      _captureSentryException(e, stackTrace: stackTrace);
+    } finally {
+      _reconnecting.remove(deviceKey);
+    }
+  }
+
+  // Devices with a connect in progress: scan results arrive many times a
+  // second, so one device must never be connected twice at once (#18).
+  final Set<String> _connecting = {};
+
+  /// Connect to a device (one connect at a time per device).
   Future<void> connectToDevice(BluetoothDevice device) async {
+    final deviceKey = getDeviceKey(device);
+    if (!_connecting.add(deviceKey)) return; // already connecting
+    try {
+      await _connectToDevice(device);
+    } finally {
+      _connecting.remove(deviceKey);
+    }
+  }
+
+  // The BLE queue is per device (main.dart), but connects still run one at a
+  // time: parallel connects time out on Android and leave ghost links (#16).
+  Future<void> _connectChain = Future.value();
+
+  Future<void> _connectOneAtATime(BluetoothDevice device) {
+    final next = _connectChain.then(
+      (_) => device.connect(
+        license: License.nonprofit,
+        timeout: const Duration(seconds: 5),
+      ),
+    );
+    _connectChain = next.catchError((_) {});
+    return next;
+  }
+
+  // Core logic for connecting to a Bluetooth device, handling reconnection, MTU requests, and service discovery.
+  Future<void> _connectToDevice(BluetoothDevice device) async {
     _shouldAutoReconnect = true; // allow auto‑reconnect for this new connection
     final deviceKey = getDeviceKey(device); // Gets a unique key for the device.
 
@@ -634,10 +725,7 @@ class BluetoothManager with ChangeNotifier {
 
     try {
       // FBP requires a license argument. Attempts to connect to the device with a timeout.
-      await device.connect(
-        license: License.nonprofit,
-        timeout: const Duration(seconds: 5),
-      );
+      await _connectOneAtATime(device);
       connectedBluetoothDevices[deviceKey] =
           device; // Stores the connected device object.
       // A new connection: search its writable characteristics again.
@@ -688,25 +776,7 @@ class BluetoothManager with ChangeNotifier {
           disconnectionSubscription
               .cancel(); // Cancels this disconnection listener.
           _safeNotifyListeners(); // Notifies listeners.
-          Future.delayed(const Duration(seconds: 1), () {
-            // Schedules a reconnection attempt.
-            // it wss 3 sec testing 1 second
-            // Checks if app is in resumed state, not disposed, and auto-reconnect is enabled.
-            if (WidgetsBinding.instance.lifecycleState ==
-                    AppLifecycleState.resumed &&
-                !_disposed &&
-                _shouldAutoReconnect) {
-              debugPrint("Attempting to reconnect to $deviceKey...");
-              connectToDevice(device).catchError((e, stackTrace) {
-                // Attempts reconnection.
-                debugPrint("Reconnection to $deviceKey failed: $e");
-                _captureSentryException(
-                  e,
-                  stackTrace: stackTrace,
-                ); // Reports reconnection failure to Sentry.
-              });
-            }
-          });
+          _reconnectWithRetries(device, deviceKey);
         }
       });
 
@@ -726,7 +796,9 @@ class BluetoothManager with ChangeNotifier {
           ); // Reports error to Sentry.
         }
       }
-      await discoverServices(); // Discovers services and characteristics on the connected device.
+      await discoverServices(
+        deviceKey,
+      ); // Discovers services and characteristics on the connected device.
     } catch (e, stackTrace) {
       // Handles general connection errors.
       debugPrint(
@@ -777,103 +849,116 @@ class BluetoothManager with ChangeNotifier {
     }
   }
 
-  /// Discover services on all connected devices.
-  // Iterates through connected devices, discovers their services and characteristics,
-  // and subscribes to notifiable characteristics.
-  Future<void> discoverServices() async {
-    if (_isDiscoveringServices) {
-      // Prevents concurrent service discovery.
-      debugPrint("⏳ Service discovery already in progress, skipping new call.");
+  /// Discover services of one connected device and subscribe to its
+  /// notifiable characteristics.
+  // Discovers the services of the device that just connected, and only that
+  // one, so a device is never skipped while another is being discovered (#18).
+  Future<void> discoverServices(String deviceName) async {
+    if (!_discoveringServices.add(deviceName)) {
+      debugPrint("⏳ Service discovery for $deviceName already in progress.");
       return;
     }
-    _isDiscoveringServices = true; // Sets the discovery flag.
-    debugPrint("🔄 discoverServices() called");
+    debugPrint("🔄 discoverServices($deviceName) called");
     try {
-      // Creates a list of futures for discovering services on each connected device.
-      List<Future<void>>
-      discoveryFutures = connectedBluetoothDevices.entries.map((entry) async {
-        final deviceName = entry.key; // Device name.
-        final BluetoothDevice? connectedDevice =
-            entry.value; // BluetoothDevice object.
-        if (connectedDevice == null) {
-          // Skips if device object is null.
-          debugPrint("⚠️ Device $deviceName is null. Skipping.");
-          return;
-        }
-        debugPrint("🔍 Discovering services for device: $deviceName");
-        try {
-          // Discovers services for the current device.
-          List<BluetoothService> servicesList = await connectedDevice
-              .discoverServices();
-          debugPrint(
-            "📡 Discovered ${servicesList.length} services for $deviceName",
-          );
-          for (var service in servicesList) {
-            // Iterates through discovered services.
-            for (var characteristic in service.characteristics) {
-              // Iterates through characteristics of each service.
-              if (characteristic.properties.notify) {
-                // Checks if the characteristic supports notifications.
-                // Creates a unique key for the characteristic subscription.
-                String charKey = '$deviceName-${characteristic.uuid}';
-                // Skips if already subscribed to this characteristic.
-                if (_notificationSubscriptions.containsKey(charKey)) {
-                  debugPrint(
-                    "⚠️ Listener already exists for $charKey, skipping.",
-                  );
-                  continue;
-                }
+      final BluetoothDevice? connectedDevice =
+          connectedBluetoothDevices[deviceName];
+      if (connectedDevice == null) {
+        // Skips if device object is null.
+        debugPrint("⚠️ Device $deviceName is null. Skipping.");
+        return;
+      }
+      debugPrint("🔍 Discovering services for device: $deviceName");
+      try {
+        // Discovers services for the current device.
+        List<BluetoothService> servicesList = await connectedDevice
+            .discoverServices();
+        debugPrint(
+          "📡 Discovered ${servicesList.length} services for $deviceName",
+        );
+        for (var service in servicesList) {
+          // Iterates through discovered services.
+          for (var characteristic in service.characteristics) {
+            // Iterates through characteristics of each service.
+            if (characteristic.properties.notify) {
+              // Checks if the characteristic supports notifications.
+              // Creates a unique key for the characteristic subscription.
+              String charKey = '$deviceName-${characteristic.uuid}';
+              // Skips if already subscribed to this characteristic.
+              if (_notificationSubscriptions.containsKey(charKey)) {
                 debugPrint(
-                  "✅ Subscribing to characteristic ${characteristic.uuid} for $deviceName.",
+                  "⚠️ Listener already exists for $charKey, skipping.",
                 );
-                // Enables notifications for the characteristic.
-                await characteristic.setNotifyValue(true);
-                // Short delay after enabling notifications.
-                await Future.delayed(Duration(milliseconds: 400));
-                // Listens to the characteristic's value stream.
-                var subscription = characteristic.lastValueStream.listen(
-                  (value) => _handleNotification(
-                    value,
-                    deviceName,
-                  ), // Handles incoming notification data.
-                  onError: (error, stackTrace) {
-                    // Handles errors in the notification stream.
-                    debugPrint(
-                      "❌ Error in notification stream for $deviceName: $error",
-                    );
-                    debugPrint(stackTrace.toString());
-                    _captureSentryException(
-                      error,
-                      stackTrace: stackTrace,
-                    ); // Reports error to Sentry.
-                  },
-                );
-                // Stores the subscription.
-                _notificationSubscriptions[charKey] = subscription;
-                debugPrint(
-                  "👂 Active Listeners Count: ${_notificationSubscriptions.length}",
-                );
+                continue;
               }
+              debugPrint(
+                "✅ Subscribing to characteristic ${characteristic.uuid} for $deviceName.",
+              );
+              // Enables notifications for the characteristic.
+              await characteristic.setNotifyValue(true);
+              // Short delay after enabling notifications.
+              await Future.delayed(Duration(milliseconds: 400));
+              // Listens to the characteristic's value stream.
+              var subscription = characteristic.lastValueStream.listen(
+                (value) => _handleNotification(
+                  value,
+                  deviceName,
+                ), // Handles incoming notification data.
+                onError: (error, stackTrace) {
+                  // Handles errors in the notification stream.
+                  debugPrint(
+                    "❌ Error in notification stream for $deviceName: $error",
+                  );
+                  debugPrint(stackTrace.toString());
+                  _captureSentryException(
+                    error,
+                    stackTrace: stackTrace,
+                  ); // Reports error to Sentry.
+                },
+              );
+              // Stores the subscription.
+              _notificationSubscriptions[charKey] = subscription;
+              debugPrint(
+                "👂 Active Listeners Count: ${_notificationSubscriptions.length}",
+              );
             }
           }
-        } catch (e, stackTrace) {
-          // Handles errors during service discovery for a specific device.
-          debugPrint("❌ Error discovering services for $deviceName: $e");
-          _captureSentryException(
-            e,
-            stackTrace: stackTrace,
-          ); // Reports error to Sentry.
         }
-      }).toList();
-      // Waits for all service discovery futures to complete.
-      await Future.wait(discoveryFutures);
+      } catch (e, stackTrace) {
+        // Handles errors during service discovery for a specific device.
+        debugPrint("❌ Error discovering services for $deviceName: $e");
+        _captureSentryException(
+          e,
+          stackTrace: stackTrace,
+        ); // Reports error to Sentry.
+      }
     } finally {
-      _isDiscoveringServices = false; // Resets the discovery flag.
+      _discoveringServices.remove(deviceName);
     }
   }
 
   /// Process incoming notifications.
   // Decodes, parses, and processes data received from BLE characteristic notifications.
+  // Last punch number each sensor sent in this round (the sensor numbers its
+  // punches 1, 2, 3... and starts again at every round start or end).
+  final Map<String, int> _lastPunchNumber = {};
+
+  /// Logs a warning when a sensor's punch numbers skip, i.e. punches it sent
+  /// while the phone was not connected were lost (#6, warning only).
+  void _checkForLostPunches(String deviceStr, String punchCount) {
+    final number = int.tryParse(punchCount);
+    if (number == null) return;
+    final previous = _lastPunchNumber[deviceStr] ?? 0;
+    // A lower number: the sensor restarted its numbering (a missed RoundState).
+    final last = number > previous ? previous : 0;
+    if (number > last + 1) {
+      debugPrint(
+        "⚠️ $deviceStr: ${number - last - 1} punch(es) lost "
+        "(#${last + 1}–#${number - 1}), round $_currentRoundNumber.",
+      );
+    }
+    _lastPunchNumber[deviceStr] = number;
+  }
+
   void _handleNotification(List<int> value, String deviceName) async {
     if (_disposed) return; // Exits if the manager is disposed.
     try {
@@ -884,6 +969,11 @@ class BluetoothManager with ChangeNotifier {
       try {
         // Attempts to parse the message as JSON (e.g., for "RoundState" messages).
         final dynamic parsed = json.decode(decodedMessage);
+        // The sensor restarts its punch numbers at every round change; its own
+        // message comes in order with its punches, unlike our command (#16).
+        if (parsed is Map<String, dynamic> && parsed.containsKey("RoundState")) {
+          _lastPunchNumber.remove(deviceName);
+        }
         if (parsed is Map<String, dynamic> &&
             parsed["RoundState"] == "Completed") {
           // If it's a "RoundState: Completed" message.
@@ -917,6 +1007,7 @@ class BluetoothManager with ChangeNotifier {
           sensorValue: sensorValue,
         );
 
+        _checkForLostPunches(deviceStr, punchCount);
         sensorDataList.add(newData); // Adds the new data to the internal list.
         _scheduleUIUpdate(); // ← debounce rapid‐fire notifications
 

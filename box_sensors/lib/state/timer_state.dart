@@ -143,6 +143,7 @@ class TimerState with ChangeNotifier {
         _round = 1;
         _countdown = roundTime;
         _isStartButtonDisabled = true;
+        _bluetoothManager.setMatchInProgress(true);
         _isPauseButtonDisabled = false;
         _isEndButtonDisabled = false;
         _isResumeButtonDisabled = true;
@@ -368,6 +369,7 @@ class TimerState with ChangeNotifier {
     _isResumeEnabled = false;
     _isEndEnabled = false;
     _isStartButtonDisabled = false;
+    _bluetoothManager.setMatchInProgress(false);
     _isPauseButtonDisabled = true;
     _isResumeButtonDisabled = true;
     _isEndButtonDisabled = true;
