@@ -659,6 +659,16 @@ class BluetoothManager with ChangeNotifier {
         await connectToDevice(device);
         if (connectedBluetoothDevices[deviceKey] != null) {
           debugPrint("Reconnected to $deviceKey after $attempt attempt(s).");
+          // It missed an End Match while away and may still be counting (#3).
+          if (!_matchInProgress && deviceKey != DeviceConfig.boxerServer) {
+            await _sendMessageToDevice(
+              device,
+              deviceKey,
+              jsonEncode({
+                'RoundStatusCommand': {'Command': 5},
+              }),
+            );
+          }
           return;
         }
       }
@@ -1007,6 +1017,11 @@ class BluetoothManager with ChangeNotifier {
           sensorValue: sensorValue,
         );
 
+        // After End Match a late punch must not go into the finished match (#3).
+        if (!_matchInProgress) {
+          debugPrint("Ignored punch from $deviceStr: no match in progress.");
+          return;
+        }
         _checkForLostPunches(deviceStr, punchCount);
         sensorDataList.add(newData); // Adds the new data to the internal list.
         _scheduleUIUpdate(); // ← debounce rapid‐fire notifications
