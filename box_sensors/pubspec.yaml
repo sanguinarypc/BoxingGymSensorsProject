@@ -51,7 +51,7 @@ dependencies:
   # State management
   flutter_riverpod: ^3.5.0   # Riverpod 3 (Flutter)
   # BLE / Permissions / Audio
-  flutter_blue_plus: ^2.3.16  # ">=2.0.1 <3.0.0"
+  flutter_blue_plus: ^2.3.17  # ">=2.0.1 <3.0.0"
   permission_handler: ^13.1.1 # 12.0.3 #  13.0.1
   # Keep the Android implementation used by the verified release 46. 14.x requires compileSdk 37 and the AGP 9 generation of the toolchain.
   permission_handler_android:  ^14.2.1 # 13.0.1
@@ -82,6 +82,8 @@ dev_dependencies:
   #   sdk: flutter  
   logging: ^1.3.0
   flutter_launcher_icons: ^0.14.4
+  # Fake Bluetooth in test/services/bluetooth_connect_test.dart.
+  flutter_blue_plus_platform_interface: ^9.0.4
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is
   # activated in the `analysis_options.yaml` file located at the root of your

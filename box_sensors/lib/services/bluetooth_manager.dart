@@ -470,25 +470,21 @@ class BluetoothManager with ChangeNotifier {
 
       // 3️⃣ Listen for scan results
       // Subscribe to scan results to find the specific device.
+      // Only the first hit counts (scan results repeat), and the connect
+      // waits for the scan to stop: Huawei/Honor phones time out a connect
+      // made while scanning (flutter_blue_plus README).
+      BluetoothDevice? target;
+      // Stop a running scan first, or startScan cancels our listener too.
+      if (FlutterBluePlus.isScanningNow) await FlutterBluePlus.stopScan();
       final scanSubscription = FlutterBluePlus.scanResults.listen(
-        (results) async {
+        (results) {
           for (var result in results) {
-            if (result.device.platformName.trim() == deviceName) {
+            if (target == null &&
+                result.device.platformName.trim() == deviceName) {
               // If the target device is found.
-              debugPrint("Found $deviceName; connecting…");
-              try {
-                await connectToDevice(result.device); // Attempt connection.
-                _deviceConnectionNotifiers[deviceName]?.value =
-                    true; // Update connection notifier.
-                _safeNotifyListeners();
-                debugPrint("Connected to $deviceName successfully.");
-              } catch (e, st) {
-                // Handle connection failure.
-                debugPrint("Failed to connect to $deviceName: $e");
-                _captureSentryException(e, stackTrace: st); // Report to Sentry.
-              }
+              target = result.device;
               debugPrint("Stopping scan for $deviceName early.");
-              await FlutterBluePlus.stopScan(); // Stop scan as device is found.
+              FlutterBluePlus.stopScan(); // Stop scan as device is found.
               break; // Exit loop.
             }
           }
@@ -508,6 +504,32 @@ class BluetoothManager with ChangeNotifier {
       // Waits for the scan to complete.
       await FlutterBluePlus.isScanning.where((val) => val == false).first;
       debugPrint("Single-device scan for $deviceName ended.");
+
+      final device = target;
+      if (device != null) {
+        debugPrint("Found $deviceName; connecting…");
+        try {
+          // connectToDevice reports a failed connect without throwing: check
+          // the result, and retry like connectAllBoxerDevices (#18).
+          for (var attempt = 1;
+              attempt <= 3 && !isDeviceConnected(deviceName);
+              attempt++) {
+            await connectToDevice(device); // Attempt connection.
+          }
+          if (isDeviceConnected(deviceName)) {
+            _deviceConnectionNotifiers[deviceName]?.value =
+                true; // Update connection notifier.
+            _safeNotifyListeners();
+            debugPrint("Connected to $deviceName successfully.");
+          } else {
+            debugPrint("Connection attempt for $deviceName did not succeed.");
+          }
+        } catch (e, st) {
+          // Handle connection failure.
+          debugPrint("Failed to connect to $deviceName: $e");
+          _captureSentryException(e, stackTrace: st); // Report to Sentry.
+        }
+      }
     } finally {
       // 6️⃣ Always clear the scanning flag, even if we errored
       isScanning = false; // Resets the scanning flag.
@@ -541,6 +563,15 @@ class BluetoothManager with ChangeNotifier {
         ) // Waits for the Bluetooth adapter to be on.
         .first;
 
+    // Huawei/Honor phones time out a connect made while scanning (see the
+    // flutter_blue_plus README, "connecting while scanning"): find the
+    // targets first, stop the scan, then connect.
+    final found = <String, BluetoothDevice>{};
+    Timer? stopTimer;
+    // A scan still running (e.g. the Connect screen's own) must stop first:
+    // startScan stops it and cancels every cancelWhenScanComplete listener,
+    // ours included, so nothing would be found.
+    if (FlutterBluePlus.isScanningNow) await FlutterBluePlus.stopScan();
     // Listen to scan results.
     final subscription = FlutterBluePlus.scanResults.listen((results) {
       for (final r in results) {
@@ -550,13 +581,20 @@ class BluetoothManager with ChangeNotifier {
         // Skips if the device is not a target device or is already connected.
         if (!targetDevices.contains(name) ||
             isDeviceConnected(name) ||
-            _connecting.contains(name)) {
+            _connecting.contains(name) ||
+            found.containsKey(name)) {
           continue;
         }
 
         debugPrint("Queued connect attempt for $name");
-        // Asynchronously attempts to connect to the device and potentially stops the scan if all targets are connected.
-        _connectAndMaybeStop(r.device, name, targetDevices);
+        found[name] = r.device;
+        // Stop when every missing target is found, or 3 s after the first.
+        stopTimer ??= Timer(const Duration(seconds: 3), FlutterBluePlus.stopScan);
+        if (targetDevices.every(
+          (n) => isDeviceConnected(n) || found.containsKey(n),
+        )) {
+          FlutterBluePlus.stopScan();
+        }
       }
     });
     // Ensures the subscription is cancelled when the scan completes.
@@ -566,7 +604,15 @@ class BluetoothManager with ChangeNotifier {
     await FlutterBluePlus.startScan(timeout: const Duration(seconds: 15));
     // Waits for the scan to complete.
     await FlutterBluePlus.isScanning.where((v) => v == false).first;
+    stopTimer?.cancel();
     debugPrint("Multi‑device scan ended or timed out.");
+
+    // The connects themselves still run one at a time (_connectOneAtATime).
+    await Future.wait(
+      found.entries.map(
+        (e) => _connectAndMaybeStop(e.value, e.key, targetDevices),
+      ),
+    );
 
     // final summary…
     // Checks which target devices were not connected.
@@ -668,6 +714,9 @@ class BluetoothManager with ChangeNotifier {
                 'RoundStatusCommand': {'Command': 5},
               }),
             );
+          } else if (_matchInProgress) {
+            // Ask for the punches sent while it was away (#6 level 3).
+            await _requestResend(deviceKey);
           }
           return;
         }
@@ -948,25 +997,95 @@ class BluetoothManager with ChangeNotifier {
 
   /// Process incoming notifications.
   // Decodes, parses, and processes data received from BLE characteristic notifications.
-  // Last punch number each sensor sent in this round (the sensor numbers its
-  // punches 1, 2, 3... and starts again at every round start or end).
-  final Map<String, int> _lastPunchNumber = {};
+  // Punch numbers each sensor sent in this round (it numbers them 1, 2, 3...
+  // and starts again at every round start or reset). #6 level 3: the sensor
+  // keeps its punches, and the phone asks again for the ones it missed.
+  final Map<String, Set<int>> _receivedPunches = {};
+  final Map<String, int> _highestPunch = {};
+  // Sensors that said "Started"/"Reset" in this round: only their stored
+  // punches belong to it, so only they are asked to resend.
+  final Set<String> _startedThisRound = {};
+  // When a resend was asked and its "Done" has not come yet, per sensor.
+  final Map<String, DateTime> _resendPending = {};
 
-  /// Logs a warning when a sensor's punch numbers skip, i.e. punches it sent
-  /// while the phone was not connected were lost (#6, warning only).
-  void _checkForLostPunches(String deviceStr, String punchCount) {
+  void _resetPunchNumbers(String device) {
+    _receivedPunches.remove(device);
+    _highestPunch.remove(device);
+    _resendPending.remove(device);
+  }
+
+  /// The lowest punch number not received yet in this round.
+  int _firstMissing(String device) {
+    final received = _receivedPunches[device] ?? const <int>{};
+    final highest = _highestPunch[device] ?? 0;
+    for (var n = 1; n <= highest; n++) {
+      if (!received.contains(n)) return n;
+    }
+    return highest + 1;
+  }
+
+  /// Records a punch number; false = already received (a resent duplicate).
+  /// A gap means punches sent while the phone was away: ask for them again.
+  bool _registerPunch(String deviceStr, String punchCount) {
     final number = int.tryParse(punchCount);
-    if (number == null) return;
-    final previous = _lastPunchNumber[deviceStr] ?? 0;
-    // A lower number: the sensor restarted its numbering (a missed RoundState).
-    final last = number > previous ? previous : 0;
-    if (number > last + 1) {
+    if (number == null) return true;
+    final received = _receivedPunches.putIfAbsent(deviceStr, () => <int>{});
+    if (!received.add(number)) {
+      debugPrint("Duplicate punch #$number from $deviceStr ignored.");
+      return false;
+    }
+    final highest = _highestPunch[deviceStr] ?? 0;
+    if (number > highest) {
+      _highestPunch[deviceStr] = number;
+      if (number > highest + 1) {
+        debugPrint(
+          "⚠️ $deviceStr: punches #${highest + 1}–#${number - 1} missing, "
+          "round $_currentRoundNumber.",
+        );
+        _requestResend(deviceStr);
+      }
+    }
+    return true;
+  }
+
+  /// Asks a sensor to send again its punches from the first missing one.
+  Future<void> _requestResend(String device) async {
+    if (!_startedThisRound.contains(device)) return;
+    final pending = _resendPending[device];
+    if (pending != null &&
+        DateTime.now().difference(pending) < const Duration(seconds: 10)) {
+      return; // one already running
+    }
+    final bt = connectedBluetoothDevices[device];
+    if (bt == null) return;
+    final from = _firstMissing(device);
+    _resendPending[device] = DateTime.now();
+    debugPrint("Asking $device to resend punches from #$from.");
+    await _sendMessageToDevice(
+      bt,
+      device,
+      jsonEncode({
+        'Resend': {'From': from},
+      }),
+    );
+  }
+
+  /// The sensor sent all it had from #from to #to: what is still missing is lost.
+  void _onResendDone(String device, int from, int to) {
+    _resendPending.remove(device);
+    final received = _receivedPunches[device] ?? const <int>{};
+    final missing = [
+      for (var n = from; n <= to; n++)
+        if (!received.contains(n)) n,
+    ];
+    if (missing.isEmpty) {
+      debugPrint("✅ $device: resend #$from–#$to done, no punch lost.");
+    } else {
       debugPrint(
-        "⚠️ $deviceStr: ${number - last - 1} punch(es) lost "
-        "(#${last + 1}–#${number - 1}), round $_currentRoundNumber.",
+        "⚠️ $device: ${missing.length} punch(es) lost "
+        "(#${missing.first}–#${missing.last}), round $_currentRoundNumber.",
       );
     }
-    _lastPunchNumber[deviceStr] = number;
   }
 
   void _handleNotification(List<int> value, String deviceName) async {
@@ -979,10 +1098,21 @@ class BluetoothManager with ChangeNotifier {
       try {
         // Attempts to parse the message as JSON (e.g., for "RoundState" messages).
         final dynamic parsed = json.decode(decodedMessage);
-        // The sensor restarts its punch numbers at every round change; its own
-        // message comes in order with its punches, unlike our command (#16).
-        if (parsed is Map<String, dynamic> && parsed.containsKey("RoundState")) {
-          _lastPunchNumber.remove(deviceName);
+        if (parsed is Map<String, dynamic>) {
+          // The sensor restarts its punch numbers at a round start or reset;
+          // its own message comes in order with its punches (#16).
+          final state = parsed["RoundState"];
+          if (state == "Started" || state == "Reset") {
+            _resetPunchNumbers(deviceName);
+            _startedThisRound.add(deviceName);
+          }
+          if (parsed["Resend"] == "Done") {
+            _onResendDone(
+              deviceName,
+              (parsed["From"] as num?)?.toInt() ?? 1,
+              (parsed["To"] as num?)?.toInt() ?? 0,
+            );
+          }
         }
         if (parsed is Map<String, dynamic> &&
             parsed["RoundState"] == "Completed") {
@@ -1022,7 +1152,13 @@ class BluetoothManager with ChangeNotifier {
           debugPrint("Ignored punch from $deviceStr: no match in progress.");
           return;
         }
-        _checkForLostPunches(deviceStr, punchCount);
+        // A resent punch counts only if we asked for it in this round.
+        if (decodedMessage.endsWith("| Resend") &&
+            !_resendPending.containsKey(deviceStr)) {
+          debugPrint("Ignored resent punch from $deviceStr: not asked for.");
+          return;
+        }
+        if (!_registerPunch(deviceStr, punchCount)) return;
         sensorDataList.add(newData); // Adds the new data to the internal list.
         _scheduleUIUpdate(); // ← debounce rapid‐fire notifications
 
@@ -1337,6 +1473,14 @@ class BluetoothManager with ChangeNotifier {
       debugPrint("Refusing to send empty/bracket message.");
       return;
     }
+    // Start (1) / Reset (4): a new round with new punch numbers. Nothing of the
+    // old round is in flight then (sensors are idle), unlike at End (#16).
+    if (RegExp(r'"Command":[14]\b').hasMatch(trimmedMessage)) {
+      _receivedPunches.clear();
+      _highestPunch.clear();
+      _resendPending.clear();
+      _startedThisRound.clear();
+      }
     List<Future<void>> sendFutures = []; // List to hold send operations.
     for (var entry in connectedBluetoothDevices.entries) {
       // Iterates through connected devices map.

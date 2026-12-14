@@ -111,6 +111,9 @@ box_sensors/DASHBOARD_SERVER_COMMANDS.md
 box_sensors/BOXERSERVER_REPAIR_AND_COMMANDS.md
 box_sensors/EXPLAIN_BLUETOOTH.md
 box_sensors/ARDUINO_CLOUD.md
+box_sensors/SENSORS_FIRMWARE_AND_RESTORE.md
+box_sensors/box_server_thing/
+box_sensors/firmware_backups/
 box_sensors/virtual_match/
 box_sensors/SKILLS_FOR_MOBILE.md
 box_sensors/BUILD_ANDROID_APP.md
@@ -119,3 +122,6 @@ box_sensors/.agents/
 box_sensors/.claude/skills/
 box_sensors/.claude/rules/
 box_sensors/AGENTS.md
+box_sensors/SCRIPTS_AND_TESTS.md
+box_sensors/DART_MCP_SERVER.md
+box_sensors/scripts/
