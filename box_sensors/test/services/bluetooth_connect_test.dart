@@ -4,11 +4,13 @@
 // is already running (B), single connect that fails is not shown connected
 // (C), and the retry after a failed first connect (#18).
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:flutter_blue_plus_platform_interface/flutter_blue_plus_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:box_sensors/services/bluetooth_manager.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const _ids = {
   'BlueBoxer': '54:32:04:3F:E8:8E',
@@ -27,8 +29,12 @@ final class FakeBle extends FlutterBluePlusPlatform {
   final _conn = StreamController<BmConnectionStateResponse>.broadcast();
   final _services = StreamController<BmDiscoverServicesResult>.broadcast();
 
+  final _written = StreamController<BmCharacteristicData>.broadcast();
+
   final Map<String, List<Answer>> plan = {};
   final connects = <String>[];
+  /// Every command written to a device, as (device, text).
+  final writes = <(String, String)>[];
   final connectsWhileScanning = <String>[];
   bool scanning = false;
 
@@ -53,6 +59,8 @@ final class FakeBle extends FlutterBluePlusPlatform {
   @override
   Stream<BmDiscoverServicesResult> get onDiscoveredServices =>
       _services.stream;
+  @override
+  Stream<BmCharacteristicData> get onCharacteristicWritten => _written.stream;
 
   @override
   Future<bool> isSupported(BmIsSupportedRequest request) async => true;
@@ -127,12 +135,65 @@ final class FakeBle extends FlutterBluePlusPlatform {
     return true;
   }
 
+  // Each device has the Nordic UART service with its RX characteristic,
+  // where the phone writes commands (no notify one: nothing to subscribe).
+  static final _uart = Guid('6e400001-b5a3-f393-e0a9-e50e24dcca9e');
+  static final _rx = Guid('6e400002-b5a3-f393-e0a9-e50e24dcca9e');
+
   @override
   Future<bool> discoverServices(BmDiscoverServicesRequest request) async {
     Timer(const Duration(milliseconds: 10), () {
       _services.add(BmDiscoverServicesResult(
         remoteId: request.remoteId,
-        services: const [],
+        services: [
+          BmBluetoothService(
+            remoteId: request.remoteId,
+            primaryServiceUuid: null,
+            serviceUuid: _uart,
+            characteristics: [
+              BmBluetoothCharacteristic(
+                remoteId: request.remoteId,
+                primaryServiceUuid: null,
+                serviceUuid: _uart,
+                characteristicUuid: _rx,
+                instanceId: 0,
+                descriptors: const [],
+                properties: BmCharacteristicProperties(
+                  broadcast: false,
+                  read: false,
+                  writeWithoutResponse: false,
+                  write: true,
+                  notify: false,
+                  indicate: false,
+                  authenticatedSignedWrites: false,
+                  extendedProperties: false,
+                  notifyEncryptionRequired: false,
+                  indicateEncryptionRequired: false,
+                ),
+              ),
+            ],
+          ),
+        ],
+        success: true,
+        errorCode: 0,
+        errorString: '',
+      ));
+    });
+    return true;
+  }
+
+  // Records the command and answers "written" (a write with response).
+  @override
+  Future<bool> writeCharacteristic(BmWriteCharacteristicRequest request) async {
+    writes.add((_name(request.remoteId), utf8.decode(request.value)));
+    Timer(const Duration(milliseconds: 5), () {
+      _written.add(BmCharacteristicData(
+        remoteId: request.remoteId,
+        primaryServiceUuid: request.primaryServiceUuid,
+        serviceUuid: request.serviceUuid,
+        characteristicUuid: request.characteristicUuid,
+        instanceId: request.instanceId,
+        value: request.value,
         success: true,
         errorCode: 0,
         errorString: '',
@@ -155,6 +216,8 @@ void main() {
     ble.plan.clear();
     ble.connects.clear();
     ble.connectsWhileScanning.clear();
+    ble.writes.clear();
+    SharedPreferences.setMockInitialValues({}); // BoxerServer on (default)
     manager = BluetoothManager();
   });
 
@@ -230,6 +293,72 @@ void main() {
     expect(ble.connects.length, before);
   });
 
+  group('BoxerServer turned off in Settings', () {
+    test('Connect all leaves it out, and nothing is sent to it', () async {
+      SharedPreferences.setMockInitialValues({
+        BluetoothManager.boxerServerEnabledKey: false,
+      });
+      manager = BluetoothManager();
+
+      await manager.connectAllBoxerDevices();
+      expect(manager.isDeviceConnected('BlueBoxer'), isTrue);
+      expect(manager.isDeviceConnected('RedBoxer'), isTrue);
+      expect(manager.isDeviceConnected('BoxerServer'), isFalse);
+      expect(manager.boxerServerEnabled, isFalse);
+
+      await manager.sendMessageToAllConnectedDevices(
+        '{"RoundStatusCommand":{"Command":1}}',
+      );
+      expect({for (final (to, _) in ble.writes) to}, {'BlueBoxer', 'RedBoxer'});
+
+      // A single connect by name is refused too.
+      await manager.connectToDeviceByName('BoxerServer');
+      expect(ble.connects, isNot(contains('BoxerServer')));
+      expect(manager.isDeviceConnected('BoxerServer'), isFalse);
+    });
+
+    test('Off while connected: it is disconnected and stays so; the sensors '
+        'still reconnect', () async {
+      await manager.connectAllBoxerDevices();
+      expect(manager.isDeviceConnected('BoxerServer'), isTrue);
+
+      await manager.setBoxerServerEnabled(false);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool(BluetoothManager.boxerServerEnabledKey), isFalse);
+      // The auto reconnect would try after 1 s: wait past it.
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+      expect(manager.isDeviceConnected('BoxerServer'), isFalse);
+      expect(ble.connects.where((n) => n == 'BoxerServer'), hasLength(1));
+
+      // RedBoxer restarts in a match: the phone still connects it again.
+      manager.setMatchInProgress(true);
+      ble._state(
+        DeviceIdentifier(_ids['RedBoxer']!),
+        BmConnectionStateEnum.disconnected,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      for (var i = 0; i < 50 && !manager.isDeviceConnected('RedBoxer'); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      expect(manager.isDeviceConnected('RedBoxer'), isTrue);
+      expect(manager.isDeviceConnected('BoxerServer'), isFalse);
+      manager.setMatchInProgress(false);
+    });
+
+    test('On again: Connect all connects it', () async {
+      SharedPreferences.setMockInitialValues({
+        BluetoothManager.boxerServerEnabledKey: false,
+      });
+      manager = BluetoothManager();
+      await manager.setBoxerServerEnabled(true);
+
+      await manager.connectAllBoxerDevices();
+      for (final n in all) {
+        expect(manager.isDeviceConnected(n), isTrue, reason: n);
+      }
+    });
+  });
+
   test('Orange dot: a connected sensor not yet counting in a running round',
       () async {
     await manager.connectAllBoxerDevices();
@@ -284,6 +413,125 @@ void main() {
     manager.receiveForTest('BlueBoxer', '{"RoundState":"Joined"}');
     expect(manager.isDeviceJoining('BlueBoxer'), isFalse); // green again
     manager.setMatchInProgress(false);
+  });
+
+  // #25: the Start reaches the two sensors at different moments (0.004 s to
+  // 0.43 s apart in the tests of 15/12). Each sensor that says "Started" gets
+  // the phone's round time once, so both run on the phone's clock.
+  test('After "Started" a sensor gets the phone round time, once (#25)',
+      () async {
+    Future<void> until(bool Function() done) async {
+      for (var i = 0; i < 40 && !done(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+      }
+    }
+
+    Map<String, dynamic> command(String text) =>
+        (jsonDecode(text) as Map<String, dynamic>)['RoundStatusCommand']
+            as Map<String, dynamic>;
+
+    await manager.connectAllBoxerDevices();
+    manager.setMatchInProgress(true);
+    await manager.sendMessageToAllConnectedDevices(
+      '{"SensorSettings":{"RoundTime":"60000","BreakTime":"10000"}}',
+    );
+    // A "Started" before any round (a stray one) asks for nothing.
+    ble.writes.clear();
+    manager.receiveForTest('RedBoxer', '{"RoundState":"Started"}');
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(ble.writes, isEmpty, reason: 'no round yet');
+
+    await manager.sendMessageToAllConnectedDevices(
+      '{"RoundStatusCommand":{"Command":1}}',
+    );
+    final startId = command(ble.writes.last.$2)['Id'];
+    ble.writes.clear();
+
+    // Red answers "Started" 300 ms after the Start was sent.
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    manager.receiveForTest('RedBoxer', '{"RoundState":"Started"}');
+    await until(() => ble.writes.isNotEmpty);
+    expect(ble.writes, hasLength(1));
+    final (to, text) = ble.writes.single;
+    expect(to, 'RedBoxer');
+    final sent = command(text);
+    expect(sent['Command'], 1);
+    expect(sent['Id'], startId, reason: 'the same round: only its clock moves');
+    expect(sent['Paused'], isFalse);
+    expect(sent['ElapsedMs'], inInclusiveRange(300, 1000));
+
+    // Its answer "Running", a late "Joined" (it brought the time already)
+    // and anything from the BoxerServer ask for nothing more.
+    ble.writes.clear();
+    manager.receiveForTest('RedBoxer', '{"RoundState":"Running","NextPunch":1}');
+    manager.receiveForTest('BlueBoxer', '{"RoundState":"Joined"}');
+    manager.receiveForTest('BoxerServer', '{"RoundState":"Started"}');
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(ble.writes, isEmpty);
+    manager.setMatchInProgress(false);
+  });
+
+  // #25 (β): the sensor set its clock somewhere between the moment the phone
+  // built the round time and its answer "Running". A late answer means the
+  // time may be off by that much: it is sent again (at most 3 times).
+  group('The round time after "Started" is sent again if answered late', () {
+    Future<void> until(bool Function() done) async {
+      for (var i = 0; i < 40 && !done(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+      }
+    }
+
+    int elapsed(String text) =>
+        ((jsonDecode(text) as Map<String, dynamic>)['RoundStatusCommand']
+                as Map<String, dynamic>)['ElapsedMs']
+            as int;
+
+    List<String> toRed() =>
+        [for (final (to, text) in ble.writes) if (to == 'RedBoxer') text];
+
+    Future<void> startRound() async {
+      await manager.connectAllBoxerDevices();
+      manager.setMatchInProgress(true);
+      await manager.sendMessageToAllConnectedDevices(
+        '{"SensorSettings":{"RoundTime":"60000","BreakTime":"10000"}}',
+      );
+      await manager.sendMessageToAllConnectedDevices(
+        '{"RoundStatusCommand":{"Command":1}}',
+      );
+      ble.writes.clear();
+      manager.receiveForTest('RedBoxer', '{"RoundState":"Started"}');
+      await until(() => toRed().length == 1);
+    }
+
+    const running = '{"RoundState":"Running","NextPunch":1}';
+
+    test('late answer: again; quick answer: done', () async {
+      await startRound();
+
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      manager.receiveForTest('RedBoxer', running); // 250 ms: too late
+      await until(() => toRed().length == 2);
+      expect(toRed(), hasLength(2));
+      expect(elapsed(toRed()[1]) - elapsed(toRed()[0]), greaterThan(240));
+
+      manager.receiveForTest('RedBoxer', running); // at once: set well
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(toRed(), hasLength(2), reason: 'a quick answer ends it');
+      manager.setMatchInProgress(false);
+    });
+
+    test('at most 3 times, even if every answer is late', () async {
+      await startRound();
+
+      for (var i = 0; i < 3; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        manager.receiveForTest('RedBoxer', running);
+        await until(() => toRed().length > i + 1);
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(toRed(), hasLength(3));
+      manager.setMatchInProgress(false);
+    });
   });
 
   test('Commands go only to the Nordic UART RX, when the device has it', () {

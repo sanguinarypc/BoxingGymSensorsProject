@@ -1,5 +1,7 @@
 // Checks how a game's finish (round + fight time) is saved when it ends,
 // and that a late "Completed" from a sensor does not overwrite it.
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:box_sensors/services/bluetooth_manager.dart';
@@ -8,7 +10,15 @@ import 'package:box_sensors/state/timer_state.dart';
 
 /// Records every finish the timer saves; no real database.
 class FakeDb implements DatabaseHelper {
+  FakeDb([List<String>? events]) : events = events ?? [];
+
   final finishes = <(String, int, String)>[];
+
+  /// What happened, in order ("insert 2": round 2 is being saved).
+  final List<String> events;
+
+  /// While set, saving a round waits for it: a slow database.
+  Completer<void>? hold;
 
   @override
   Future<void> updateEventFinish(
@@ -22,7 +32,11 @@ class FakeDb implements DatabaseHelper {
     required int matchId,
     required int round,
     required String? eventId,
-  }) async => 1;
+  }) async {
+    events.add('insert $round');
+    await hold?.future;
+    return round;
+  }
 
   @override
   Future<Map<String, int>> getEventPunchCounts(String eventId) async => {};
@@ -36,6 +50,13 @@ class FakeDb implements DatabaseHelper {
 
 /// No Bluetooth and no dashboard: every call does nothing.
 class FakeBluetooth implements BluetoothManager {
+  FakeBluetooth([List<String>? events]) : events = events ?? [];
+
+  final List<String> events;
+
+  @override
+  void setMatchInProgress(bool value) {}
+
   @override
   Future<void> resetServerData() async {}
 
@@ -47,7 +68,7 @@ class FakeBluetooth implements BluetoothManager {
   }) async {}
 
   @override
-  void setCurrentRoundId(int roundId) {}
+  void setCurrentRoundId(int roundId) => events.add('roundId $roundId');
 
   @override
   void setCurrentRoundNumber(int number) {}
@@ -124,5 +145,93 @@ void main() {
     expect(db.finishes, [('event-1', 1, mmss(played))]);
 
     timer.dispose();
+  });
+
+  // #25: a sensor counts punches from the Start on, and each punch is saved
+  // under the round the phone knows then. So the round is saved first, and
+  // only then the Start goes out: a punch never finds no round (roundId 0)
+  // or the round before.
+  group('the round is saved before its Start goes out (#25)', () {
+    Future<void> until(bool Function() done) async {
+      for (var i = 0; i < 100 && !done(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+    }
+
+    int starts(List<String> events) => events.where((e) => e == 'start').length;
+
+    // A 2-round game of 1 s rounds and a 1 s break; Start is recorded.
+    (TimerState, FakeDb, List<String>) twoRounds() {
+      final events = <String>[];
+      final db = FakeDb(events);
+      final timer = TimerState()
+        ..rounds = 2
+        ..totalRounds = 2
+        ..roundTime = 1
+        ..breakTime = 1;
+      timer.initialize(db, FakeBluetooth(events), 1, 'event-1');
+      timer.startCountdown(() => events.add('start'));
+      return (timer, db, events);
+    }
+
+    test('round 1', () async {
+      final events = <String>[];
+      final db = FakeDb(events)..hold = Completer<void>();
+      final timer = TimerState()
+        ..rounds = 1
+        ..totalRounds = 1
+        ..roundTime = 30
+        ..breakTime = 10;
+      timer.initialize(db, FakeBluetooth(events), 1, 'event-1');
+      timer.startCountdown(() => events.add('start'));
+
+      await settle();
+      expect(events, ['insert 1'], reason: 'no Start before the round is saved');
+      expect(timer.isPauseButtonDisabled, isTrue, reason: 'not begun yet');
+      db.hold!.complete();
+      await until(() => starts(events) == 1);
+      expect(events, ['insert 1', 'roundId 1', 'start']);
+      expect(timer.isPauseButtonDisabled, isFalse);
+
+      timer.dispose();
+    });
+
+    test('round 2, after the break', () async {
+      final (timer, db, events) = twoRounds();
+      await until(() => starts(events) == 1);
+      db.hold = Completer<void>(); // round 2 is slow to save
+      await until(() => events.contains('insert 2'));
+
+      // Held for over a second: the break's timer must not tick on meanwhile.
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+      expect(starts(events), 1, reason: 'no Start before round 2 is saved');
+      expect(timer.isPauseButtonDisabled, isTrue, reason: 'not begun yet');
+      expect(timer.round, 2);
+      db.hold!.complete();
+      await until(() => starts(events) == 2);
+      expect(events.sublist(events.indexOf('insert 2')), [
+        'insert 2',
+        'roundId 2',
+        'start',
+      ]);
+      expect(timer.isPauseButtonDisabled, isFalse);
+
+      timer.dispose();
+    });
+
+    test('End pressed while round 2 is being saved: no Start', () async {
+      final (timer, db, events) = twoRounds();
+      await until(() => starts(events) == 1);
+      db.hold = Completer<void>();
+      await until(() => events.contains('insert 2'));
+
+      timer.endMatchManually();
+      await settle();
+      db.hold!.complete();
+      await settle();
+      expect(starts(events), 1, reason: 'the match ended: no round 2');
+
+      timer.dispose();
+    });
   });
 }

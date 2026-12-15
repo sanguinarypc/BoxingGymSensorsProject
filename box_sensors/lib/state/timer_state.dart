@@ -144,12 +144,15 @@ class TimerState with ChangeNotifier {
         _countdown = roundTime;
         _isStartButtonDisabled = true;
         _bluetoothManager.setMatchInProgress(true);
-        _isPauseButtonDisabled = false;
+        // Pause is enabled once the Start goes out, below (#25).
+        _isPauseButtonDisabled = true;
         _isEndButtonDisabled = false;
         _isResumeButtonDisabled = true;
         notifyListeners();
 
-        _insertRound();
+        // The round is saved before its Start goes out: every punch then
+        // finds its round (#25).
+        await _insertRound();
         // Reset server data if this is the start of the match (Round 1).
         // It was already sent when Start was pressed; only wait for it to finish,
         // so RoundStart reaches the dashboard after the reset.
@@ -157,12 +160,16 @@ class TimerState with ChangeNotifier {
           await (_serverReset ?? _bluetoothManager.resetServerData());
           _serverReset = null;
         }
+        // End was pressed while waiting: no round to start.
+        if (_matchState == MatchState.ended) return;
         _bluetoothManager.sendSystemEvent(
           _round,
           "RoundStart",
           timestamp: _formatSystemTime(0),
         );
         _sendSettingsAndStartRoundCallback?.call();
+        _isPauseButtonDisabled = false;
+        notifyListeners();
 
         _timer?.cancel();
         _timer = Timer.periodic(const Duration(seconds: 1), (t) {
@@ -183,20 +190,29 @@ class TimerState with ChangeNotifier {
         });
       });
 
-  void _startRound() => _safeCall(() {
+  void _startRound() => _safeCallAsync(() async {
     _countdown = roundTime;
     _matchState = MatchState.running;
+    // The break's timer stops now, not after the wait below: else it ticks
+    // on and could start another round. No pause until the Start goes out:
+    // the round has not begun yet (#25).
+    _timer?.cancel();
+    _isPauseButtonDisabled = true;
     notifyListeners();
 
+    // The round is saved before its Start goes out (#25).
+    await _insertRound();
+    // End was pressed while waiting: no round to start.
+    if (_matchState == MatchState.ended) return;
     _sendSettingsAndStartRoundCallback?.call();
-    _insertRound();
+    _isPauseButtonDisabled = false;
+    notifyListeners();
     _bluetoothManager.sendSystemEvent(
       _round,
       "RoundStart",
       timestamp: _formatSystemTime(0),
     );
 
-    _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (t) {
       _safeCall(() {
         if (_countdown > 0) {

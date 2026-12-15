@@ -94,6 +94,16 @@ class RoundSync {
     });
   }
 
+  /// A pause (2) or resume (3) for a sensor, sent as the round's state: the
+  /// phone's round time and whether it is paused. The sensor sets its clock
+  /// to it, so the delay of each command does not add up over many pauses
+  /// (#20). Call it after [onSend] of that command. Null for any other
+  /// message, or when no round can be joined: the plain command goes then.
+  String? stateCommand(String sent, {required int nextPunch}) {
+    if (!RegExp(r'"Command":[23]\b').hasMatch(sent)) return null;
+    return joinCommand(nextPunch: nextPunch);
+  }
+
   /// The round's time now, null when there is no round to join.
   int? _elapsedToJoin() {
     if (_roundId == null) return null;

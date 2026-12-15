@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'dart:io';
 import 'package:box_sensors/services/riverpod_imports.dart';
 import 'package:box_sensors/widgets/android_battery_setting_card.dart';
+import 'package:box_sensors/widgets/boxer_server_setting_card.dart';
 import 'package:box_sensors/services/database_helper.dart';
 import 'package:box_sensors/services/providers.dart';
 import 'package:box_sensors/widgets/settings_header.dart';
@@ -530,6 +531,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                                 isLoading: isLoading,
                                 onSave: _saveSettings,
                               ),
+                              const BoxerServerSettingCard(),
                               WebServerSettingsCard(
                                 theme: theme,
                                 webServerUrlController: webServerUrlController,

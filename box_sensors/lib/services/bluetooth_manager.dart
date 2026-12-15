@@ -15,6 +15,7 @@ import 'package:box_sensors/utils/device_config.dart';
 import 'package:box_sensors/models/sensor_data.dart';
 import 'package:box_sensors/services/data_distribution_service.dart';
 import 'package:box_sensors/services/round_sync.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void _captureSentryException(Object error, {StackTrace? stackTrace}) {
   if (!Sentry.isEnabled) return;
@@ -122,6 +123,38 @@ class BluetoothManager with ChangeNotifier {
 
   BluetoothManager() {
     _distributor = DataDistributionService(dbHelper);
+    _boxerServerSettingLoaded.then((_) => _safeNotifyListeners());
+  }
+
+  // BoxerServer on/off (Settings). Off: it is never connected, so nothing is
+  // sent to it (every send needs a connection) and the phone's Bluetooth
+  // serves only the two sensors. Kept in SharedPreferences, not the database.
+  static const boxerServerEnabledKey = 'boxerServerEnabled';
+  bool _boxerServerEnabled = true;
+  bool get boxerServerEnabled => _boxerServerEnabled;
+  late final Future<void> _boxerServerSettingLoaded = SharedPreferences
+      .getInstance()
+      .then((p) => _boxerServerEnabled = p.getBool(boxerServerEnabledKey) ?? true)
+      .catchError((Object e) {
+        debugPrint("BoxerServer setting not read, kept on: $e");
+        return true;
+      });
+
+  /// Turns the BoxerServer on or off; off also disconnects it now.
+  Future<void> setBoxerServerEnabled(bool enabled) async {
+    await _boxerServerSettingLoaded;
+    _boxerServerEnabled = enabled;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(boxerServerEnabledKey, enabled);
+    debugPrint("BoxerServer ${enabled ? 'enabled' : 'disabled'} (Settings).");
+    if (!enabled && connectedBluetoothDevices[DeviceConfig.boxerServer] != null) {
+      // handleDisconnectDevice turns auto-reconnect off for every device;
+      // Blue and Red must keep it.
+      final autoReconnect = _shouldAutoReconnect;
+      await handleDisconnectDevice(DeviceConfig.boxerServer);
+      _shouldAutoReconnect = autoReconnect;
+    }
+    _safeNotifyListeners();
   }
 
   // Getters.
@@ -576,10 +609,11 @@ class BluetoothManager with ChangeNotifier {
     }
 
     _didStopScan = false; // ← reset at the top; flag for early scan stop.
-    const targetDevices = {
+    await _boxerServerSettingLoaded;
+    final targetDevices = {
       DeviceConfig.blueBoxer,
       DeviceConfig.redBoxer,
-      DeviceConfig.boxerServer,
+      if (_boxerServerEnabled) DeviceConfig.boxerServer,
     }; // Set of target device names.
 
     // wait for adapter on…
@@ -724,6 +758,9 @@ class BluetoothManager with ChangeNotifier {
         );
         if (_disposed || !_shouldAutoReconnect) return; // user disconnected
         if (connectedBluetoothDevices[deviceKey] != null) return; // back
+        if (deviceKey == DeviceConfig.boxerServer && !_boxerServerEnabled) {
+          return; // turned off in Settings
+        }
         // Outside a match only while the app is on screen, as before.
         if (!inMatch &&
             WidgetsBinding.instance.lifecycleState !=
@@ -810,8 +847,16 @@ class BluetoothManager with ChangeNotifier {
 
   // Core logic for connecting to a Bluetooth device, handling reconnection, MTU requests, and service discovery.
   Future<void> _connectToDevice(BluetoothDevice device) async {
-    _shouldAutoReconnect = true; // allow auto‑reconnect for this new connection
     final deviceKey = getDeviceKey(device); // Gets a unique key for the device.
+    // Every connect passes here: a BoxerServer turned off is never connected.
+    if (deviceKey == DeviceConfig.boxerServer) {
+      await _boxerServerSettingLoaded;
+      if (!_boxerServerEnabled) {
+        debugPrint("BoxerServer is off in Settings: not connecting.");
+        return;
+      }
+    }
+    _shouldAutoReconnect = true; // allow auto‑reconnect for this new connection
 
     // Verify actual connection state
     // Checks if the device is already considered connected.
@@ -952,7 +997,10 @@ class BluetoothManager with ChangeNotifier {
       connectedDevices[deviceName] =
           status; // Updates the main connection status map.
       debugPrint('$deviceName connection status updated to: $status');
-      if (!status) _droppedSinceStarted.add(deviceName);
+      if (!status) {
+        _droppedSinceStarted.add(deviceName);
+        _clockSent.remove(deviceName); // its rejoin brings the time (#19)
+      }
       _deviceConnectionNotifiers[deviceName]?.value =
           status; // Updates the ValueNotifier for this device.
       _updateConnectedDevicesCount(); // Updates the total connected devices count.
@@ -1152,6 +1200,60 @@ class BluetoothManager with ChangeNotifier {
     }
   }
 
+  // The Start reaches the two sensors at different moments (up to 0.43 s
+  // apart, 15/12/2026). So a sensor that says "Started" gets the phone's
+  // round time at once: both then run on the phone's clock (#25). Same round
+  // id: the sensor only sets its clock (firmware joinRound) and answers
+  // "Running". Not the BoxerServer: it has no round clock.
+  //
+  // It set its clock somewhere between the moment the time was built here
+  // and its "Running": that round trip bounds the error. Answered later than
+  // _clockBoundMs (the phone was busy, 16/12/2026: 0.44 s), it is sent again,
+  // at most _clockMaxTries times (#25 β, as Cristian's algorithm and NTP's
+  // minimum-delay filter: trust the quickest round trip).
+  static const _clockBoundMs = 100;
+  static const _clockMaxTries = 3;
+  // Sensor → (when its round time was built, how many times it was sent).
+  final Map<String, ({int builtAt, int tries})> _clockSent = {};
+
+  void _sendClockAfterStart(String deviceName, {int tries = 1}) {
+    if (deviceName == DeviceConfig.boxerServer) return;
+    final device = connectedBluetoothDevices[deviceName];
+    final builtAt = DateTime.now().millisecondsSinceEpoch;
+    final clock = _roundSync.joinCommand(
+      nextPunch: (_highestPunch[deviceName] ?? 0) + 1,
+    );
+    if (device == null || clock == null) return;
+    _clockSent[deviceName] = (builtAt: builtAt, tries: tries);
+    _sendMessageToDevice(device, deviceName, clock).catchError((
+      e,
+      stackTrace,
+    ) {
+      debugPrint("Error sending the round time to $deviceName: $e");
+      _captureSentryException(e, stackTrace: stackTrace);
+    });
+  }
+
+  // The sensor's "Running" after the round time above (#25 β).
+  void _onClockAnswer(String deviceName) {
+    final sent = _clockSent.remove(deviceName);
+    if (sent == null) return;
+    final roundTrip = DateTime.now().millisecondsSinceEpoch - sent.builtAt;
+    if (roundTrip <= _clockBoundMs) {
+      debugPrint("Clock of $deviceName set within $roundTrip ms (#25).");
+    } else if (sent.tries >= _clockMaxTries) {
+      debugPrint(
+        "Clock of $deviceName set within $roundTrip ms, "
+        "after ${sent.tries} tries (#25).",
+      );
+    } else {
+      debugPrint(
+        "Clock of $deviceName: answer after $roundTrip ms, sending it again (#25).",
+      );
+      _sendClockAfterStart(deviceName, tries: sent.tries + 1);
+    }
+  }
+
   /// A message as if [deviceName] had sent it (tests only).
   @visibleForTesting
   void receiveForTest(String deviceName, String message) =>
@@ -1176,6 +1278,8 @@ class BluetoothManager with ChangeNotifier {
             // Counting now: its dot turns from orange to green (#21).
             _markCounting(deviceName);
           }
+          if (state == "Started") _sendClockAfterStart(deviceName);
+          if (state == "Running") _onClockAnswer(deviceName);
           // Joined the running round late, numbering on from our punches, or
           // was in it all along (#19): keep the punch numbers we have.
           if (state == "Joined" || state == "Running") {
@@ -1557,6 +1661,7 @@ class BluetoothManager with ChangeNotifier {
       _highestPunch.clear();
       _resendPending.clear();
       _startedThisRound.clear();
+      _clockSent.clear();
       }
     List<Future<void>> sendFutures = []; // List to hold send operations.
     for (var entry in connectedBluetoothDevices.entries) {
@@ -1565,9 +1670,21 @@ class BluetoothManager with ChangeNotifier {
       final BluetoothDevice? device = entry.value;
       if (device != null) {
         // If the device object exists (is connected).
+        // Pause/resume reach the sensors as the round state with the phone's
+        // time (#20); the BoxerServer gets the plain command, as before.
+        final state = deviceName == DeviceConfig.boxerServer
+            ? null
+            : _roundSync.stateCommand(
+                trimmedMessage,
+                nextPunch: (_highestPunch[deviceName] ?? 0) + 1,
+              );
+        // It carries the phone's time itself: its "Running" is no answer to
+        // an earlier round time (#25 β).
+        if (state != null) _clockSent.remove(deviceName);
+        final toSend = state ?? trimmedMessage;
         // Adds the send operation to the list.
         sendFutures.add(
-          _sendMessageToDevice(device, deviceName, trimmedMessage).catchError((
+          _sendMessageToDevice(device, deviceName, toSend).catchError((
             e,
             stackTrace,
           ) {

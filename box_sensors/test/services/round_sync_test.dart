@@ -143,10 +143,83 @@ void main() {
     expect(sync.canJoin, isFalse);
   });
 
+  test('Pause and resume reach a sensor as the round state, phone time (#20)',
+      () {
+    sync.onSend(_settings());
+    final id = startRound();
+    now += 7000;
+    final pause = _command(2);
+    sync.onSend(pause); // pause at 7 s
+    var state = _join(sync.stateCommand(pause, nextPunch: 6)!);
+    expect(state, {
+      'Command': 1,
+      'Id': id,
+      'ElapsedMs': 7000,
+      'Paused': true,
+      'NextPunch': 6,
+    });
+
+    now += 4000; // 4 s of pause do not count
+    final resume = _command(3);
+    sync.onSend(resume);
+    state = _join(sync.stateCommand(resume, nextPunch: 6)!);
+    expect(state['ElapsedMs'], 7000);
+    expect(state['Paused'], false);
+
+    // Other messages go as they are.
+    expect(sync.stateCommand(_settings(), nextPunch: 1), isNull);
+    expect(sync.stateCommand(_command(1), nextPunch: 1), isNull);
+    expect(sync.stateCommand(_command(5), nextPunch: 1), isNull);
+  });
+
+  test('Many pauses: the sensor gets the phone time each time, nothing adds up',
+      () {
+    sync.onSend(_settings());
+    startRound();
+    for (var k = 1; k <= 6; k++) {
+      now += 3000; // 3 s of round
+      sync.onSend(_command(2));
+      expect(
+        _join(sync.stateCommand(_command(2), nextPunch: 1)!)['ElapsedMs'],
+        3000 * k,
+      );
+      now += 2000; // 2 s of pause
+      sync.onSend(_command(3));
+      expect(
+        _join(sync.stateCommand(_command(3), nextPunch: 1)!)['ElapsedMs'],
+        3000 * k,
+      );
+    }
+    // Under a second left of the 3-minute round: the plain command goes.
+    now += 180000 - 18000 - 500;
+    sync.onSend(_command(2));
+    expect(sync.stateCommand(_command(2), nextPunch: 1), isNull);
+  });
+
   test('Without settings, only the round start is sent', () {
     startRound();
     now += 1000;
     expect(sync.joinSettings(), isNull);
     expect(_join(sync.joinCommand(nextPunch: 1)!)['ElapsedMs'], 1000);
+  });
+
+  test('Right after Start, each sensor gets the phone time on its "Started" (#25)',
+      () {
+    sync.onSend(_settings());
+    final id = startRound();
+
+    // As in the test of 15/12 21:46: the Start reached Blue 0.26 s and Red
+    // 0.69 s after the phone sent it. Each "Started" brings the phone time
+    // then, so both sensors end up on the phone's clock.
+    for (final (late, device) in [(260, 'Blue'), (690, 'Red')]) {
+      now = 1000000 + late;
+      expect(_join(sync.joinCommand(nextPunch: 1)!), {
+        'Command': 1,
+        'Id': id,
+        'ElapsedMs': late,
+        'Paused': false,
+        'NextPunch': 1,
+      }, reason: device);
+    }
   });
 }
