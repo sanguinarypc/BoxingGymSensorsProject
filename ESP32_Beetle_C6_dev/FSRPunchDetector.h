@@ -38,6 +38,7 @@ public:
   void  increasePunch();
   int   getPunchCount();
   void  resetPunchCount();
+  void  setPunchCount(int count);  // join a round: number on from the phone's (#19)
   String getPunchDetails(unsigned long elapsedMilliseconds);
   // Same text as getPunchDetails, for a stored punch (resend after reconnect).
   String formatPunch(int count, int millivolts, unsigned long elapsedMilliseconds);

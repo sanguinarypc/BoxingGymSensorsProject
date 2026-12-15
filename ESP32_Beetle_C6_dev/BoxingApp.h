@@ -41,9 +41,16 @@ private:
   int resendTo;    // last punch number of the running resend
   unsigned long lastResendMs;
 
+  // #19: the phone's id of the round this sensor is in (0 = none), and the
+  // first punch number this sensor holds in it (1, or later if it joined late).
+  uint32_t roundId;
+  int logStart;
+
   void handleCommands();
   void handleResend();
   void clearPunchLog();
+  void startRound(uint32_t id, int nextPunch, unsigned long elapsedMs);
+  void joinRound(uint32_t id, unsigned long elapsedMs, bool paused, int nextPunch);
 
 public:
   BoxingApp();

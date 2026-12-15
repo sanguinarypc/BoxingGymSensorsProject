@@ -123,3 +123,7 @@ int FSRPunchDetector::getPunchCount() {
 void FSRPunchDetector::resetPunchCount() {
   punchCount = 0;
 }
+
+void FSRPunchDetector::setPunchCount(int count) {
+  punchCount = count;
+}

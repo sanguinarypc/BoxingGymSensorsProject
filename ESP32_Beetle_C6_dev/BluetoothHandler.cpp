@@ -34,10 +34,18 @@ void BluetoothHandler::begin(const char* deviceName) {
   // RX: the phone writes commands here.
   rxCharacteristic = service.createCharacteristic(
     RX_BLE_UUID, BLEProperty::Write | BLEProperty::Read, BLEPermission::ReadWriteOpen);
+  messageQueue = xQueueCreate(MESSAGE_QUEUE_LENGTH, MAX_MESSAGE);
   rxCharacteristic.onWrite([this](BLECharacteristic& c, const BLEConnInfo& conn) {
-    receivedMessage = c.getStringValue();
-    receivedMessage.trim();
-    Serial.println("Received message: " + receivedMessage);
+    String message = c.getStringValue();
+    message.trim();
+    char slot[MAX_MESSAGE] = {};
+    strncpy(slot, message.c_str(), MAX_MESSAGE - 1);
+    // Never wait in the BLE task: a full queue drops the command (logged).
+    if (xQueueSend(messageQueue, slot, 0) != pdTRUE) {
+      Serial.println("Command queue full, dropped: " + message);
+      return;
+    }
+    Serial.println("Received message: " + message);
   });
 
   status = server.start();  // commits the GATT database (required in 4.x)
@@ -58,11 +66,11 @@ void BluetoothHandler::sendMessage(const String& message) {
 }
 
 String BluetoothHandler::readMessage() {
-  return receivedMessage;
-}
-
-void BluetoothHandler::clearMessage() {
-  receivedMessage = "";
+  char slot[MAX_MESSAGE];
+  if (messageQueue == nullptr || xQueueReceive(messageQueue, slot, 0) != pdTRUE) {
+    return "";
+  }
+  return String(slot);
 }
 
 bool BluetoothHandler::isDeviceConnected() {

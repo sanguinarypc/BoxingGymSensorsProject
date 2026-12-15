@@ -19,6 +19,7 @@ public:
   void reset();
   void resume();
   void restart();  // New method to reset and start the timer
+  void setElapsed(unsigned long ms);  // move the clock, running or paused (#19)
 
   unsigned long getElapsedMilliseconds();
   unsigned long getElapsedSeconds();

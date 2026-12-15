@@ -20,7 +20,9 @@ BoxingApp::BoxingApp()
     resendFrom(0),
     resendNext(0),
     resendTo(0),
-    lastResendMs(0)
+    lastResendMs(0),
+    roundId(0),
+    logStart(1)
 {
   bluetoothHandler = new BluetoothHandler();
   // fsrHandler = new FSRPunchDetector(6, fsrSensitivity);
@@ -95,6 +97,7 @@ void BoxingApp::loop() {
 }
 
 void BoxingApp::handleCommands() {
+  // One command per loop; the others wait in the queue (BluetoothHandler).
   String incomingMessage = bluetoothHandler->readMessage();
   if (incomingMessage.length() > 0) {
 
@@ -119,7 +122,6 @@ void BoxingApp::handleCommands() {
       // Serial.println(fsrHandler->getSensitivity());
       // Serial.println(fsrHandler->getThreshold());
       bluetoothHandler->sendMessage("{\"RoundState\":\"Settings Updated\"}");
-      bluetoothHandler->clearMessage();
     }
 
     // The phone asks again for punches it missed: {"Resend":{"From":N}}.
@@ -128,54 +130,50 @@ void BoxingApp::handleCommands() {
       int from = jsonDoc["Resend"]["From"] | 1;
       if (from < 1) from = 1;
       resendFrom = from;
-      resendNext = from;
+      // A sensor that joined the round late holds punches from logStart on;
+      // "Done" still reports from the asked number, so the phone knows the
+      // ones before were lost (#19).
+      resendNext = max(from, logStart);
       resendTo = min(fsrHandler->getPunchCount(), MAX_PUNCH_LOG);
       lastResendMs = 0;
       Serial.printf("Resend requested: #%d to #%d\n", resendNext, resendTo);
-      bluetoothHandler->clearMessage();
     }
 
     // Handle round commands
     if (jsonDoc.containsKey("RoundStatusCommand")) {
-      int commandValue = jsonDoc["RoundStatusCommand"]["Command"];
+      JsonObject cmd = jsonDoc["RoundStatusCommand"];
+      int commandValue = cmd["Command"];
+      uint32_t id = cmd["Id"] | 0UL;  // the phone's round id (#19); 0 from older apps
       unsigned long elapsedSeconds = timeHandler->getElapsedSeconds();
 
       switch (commandValue) {
         case 1:  // Start round
+          // With "ElapsedMs" the phone brings a sensor that missed the round
+          // start (off, out of range or restarted) into the running round.
+          if (!cmd["ElapsedMs"].isNull()) {
+            joinRound(id, cmd["ElapsedMs"] | 0UL, cmd["Paused"] | false, cmd["NextPunch"] | 1);
+            break;
+          }
           Serial.println("Starting the round at " + String(elapsedSeconds) + "s...");
-          fsrHandler->resetPunchCount();
-          clearPunchLog();
-          timeHandler->reset();
-          timeHandler->start();
-          roundActive = true;
-          isPaused = false;
+          startRound(id, 1, 0);
           bluetoothHandler->sendMessage("{\"RoundState\":\"Started\",\"Time\":\"" + String(elapsedSeconds) + "...s\"}");
-          bluetoothHandler->clearMessage();
           break;
         case 2:  // Pause round
           Serial.println("Pausing the round at " + String(elapsedSeconds) + "s...");
           timeHandler->pause();
           isPaused = true;
           bluetoothHandler->sendMessage("{\"RoundState\":\"Paused\",\"Time\":\"" + String(elapsedSeconds) + "...s\"}");
-          bluetoothHandler->clearMessage();
           break;
         case 3:  // Resume round
           Serial.println("Resuming the round at " + String(elapsedSeconds) + "s...");
           timeHandler->resume();
           isPaused = false;
           bluetoothHandler->sendMessage("{\"RoundState\":\"Resumed\",\"Time\":\"" + String(elapsedSeconds) + "...s\"}");
-          bluetoothHandler->clearMessage();
           break;
         case 4:  // Reset round
           Serial.println("Resetting the round at " + String(elapsedSeconds) + "s...");
-          fsrHandler->resetPunchCount();
-          clearPunchLog();
-          timeHandler->reset();
-          timeHandler->start();
-          roundActive = true;
-          isPaused = false;
+          startRound(id, 1, 0);
           bluetoothHandler->sendMessage("{\"RoundState\":\"Reset\",\"Time\":\"0s\"}");
-          bluetoothHandler->clearMessage();
           break;
         case 5:  // End round
           Serial.println("Ending the round at " + String(elapsedSeconds) + "s...");
@@ -184,16 +182,67 @@ void BoxingApp::handleCommands() {
           timeHandler->reset();
           fsrHandler->resetPunchCount();
           clearPunchLog();
-          bluetoothHandler->clearMessage();
+          roundId = 0;
+          logStart = 1;
           break;
         default:
           Serial.println("Unknown Command Received.");
           bluetoothHandler->sendMessage("{\"Error\":\"Unknown Command\"}");
-          bluetoothHandler->clearMessage();
           break;
       }
     }
   }
+}
+
+// Starts this sensor's round: punch numbers from nextPunch, clock at elapsedMs.
+void BoxingApp::startRound(uint32_t id, int nextPunch, unsigned long elapsedMs) {
+  fsrHandler->setPunchCount(nextPunch - 1);
+  clearPunchLog();
+  logStart = nextPunch;
+  roundId = id;
+  timeHandler->reset();
+  timeHandler->setElapsed(elapsedMs);
+  timeHandler->start();
+  roundActive = true;
+  isPaused = false;
+}
+
+// #19: the phone sends a round start with "ElapsedMs" when a sensor comes back
+// during a round. The same round id means this sensor is already in it (only
+// the link dropped): keep its punches, align clock and pause with the phone.
+// Otherwise it missed the start: join late, at the phone's time, numbering on
+// after the punches the phone already has, so no number is used twice.
+void BoxingApp::joinRound(uint32_t id, unsigned long elapsedMs, bool paused, int nextPunch) {
+  if (elapsedMs >= (unsigned long)roundTime) {
+    Serial.println("Join ignored: the round is already over.");
+    return;
+  }
+  bool sameRound = (id != 0 && id == roundId);
+  if (!sameRound) {
+    startRound(id, max(nextPunch, 1), elapsedMs);
+  } else if (!roundActive) {
+    // Its own clock ended the round early (it missed a pause): go on.
+    timeHandler->reset();
+    timeHandler->setElapsed(elapsedMs);
+    timeHandler->start();
+    roundActive = true;
+    isPaused = false;
+  } else {
+    timeHandler->setElapsed(elapsedMs);
+  }
+  if (paused && !isPaused) {
+    timeHandler->pause();
+    isPaused = true;
+  } else if (!paused && isPaused) {
+    timeHandler->resume();
+    isPaused = false;
+  }
+  Serial.printf("%s round %lu at %lus, next punch #%d%s\n", sameRound ? "Still in" : "Joined",
+                (unsigned long)id, elapsedMs / 1000, fsrHandler->getPunchCount() + 1,
+                isPaused ? " (paused)" : "");
+  bluetoothHandler->sendMessage(String("{\"RoundState\":\"") + (sameRound ? "Running" : "Joined")
+                                + "\",\"Time\":\"" + String(elapsedMs / 1000) + "s\",\"NextPunch\":"
+                                + String(fsrHandler->getPunchCount() + 1) + "}");
 }
 
 // Sends one stored punch every 20 ms (no burst that the BLE stack could drop,

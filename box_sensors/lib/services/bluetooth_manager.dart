@@ -14,10 +14,25 @@ import 'package:sentry_flutter/sentry_flutter.dart'; // Sentry SDK for error rep
 import 'package:box_sensors/utils/device_config.dart';
 import 'package:box_sensors/models/sensor_data.dart';
 import 'package:box_sensors/services/data_distribution_service.dart';
+import 'package:box_sensors/services/round_sync.dart';
 
 void _captureSentryException(Object error, {StackTrace? stackTrace}) {
   if (!Sentry.isEnabled) return;
   Sentry.captureException(error, stackTrace: stackTrace);
+}
+
+/// Where commands are written: the Nordic UART RX characteristic of the
+/// sensors and the BoxerServer, when the device has it, else every writable
+/// one. The other writable one on the sensors (2B29, GATT Client Supported
+/// Features) is not for commands, and writing there first delays the
+/// command by a write round trip (#19).
+@visibleForTesting
+List<T> commandTargets<T>(List<T> writable, String Function(T) uuid128) {
+  final rx = [
+    for (final c in writable)
+      if (uuid128(c).toLowerCase() == '6e400002-b5a3-f393-e0a9-e50e24dcca9e') c,
+  ];
+  return rx.isEmpty ? writable : rx;
 }
 
 // Manages all Bluetooth-related operations, including scanning, connecting,
@@ -668,7 +683,13 @@ class BluetoothManager with ChangeNotifier {
 
   // Set by TimerState from Start Match until the match ends.
   bool _matchInProgress = false;
-  void setMatchInProgress(bool value) => _matchInProgress = value;
+  void setMatchInProgress(bool value) {
+    _matchInProgress = value;
+    if (!value) _roundSync.clear();
+  }
+
+  // The running round as the phone sent it, for a sensor that rejoins (#19).
+  final RoundSync _roundSync = RoundSync();
 
   /// Reconnects a device that dropped (#6). During a match it keeps trying
   /// every second until the match ends; outside a match it tries 8 times in
@@ -715,6 +736,23 @@ class BluetoothManager with ChangeNotifier {
               }),
             );
           } else if (_matchInProgress) {
+            // A sensor that missed the round start (it was off or restarted)
+            // joins the running round; one already in it keeps its punches
+            // (#19). Queued on the device in order: settings, join, resend.
+            // The join is built after the settings are sent, so its time is
+            // the round's time when it leaves.
+            if (deviceKey != DeviceConfig.boxerServer) {
+              final settings = _roundSync.joinSettings();
+              if (settings != null) {
+                await _sendMessageToDevice(device, deviceKey, settings);
+              }
+              final join = _roundSync.joinCommand(
+                nextPunch: (_highestPunch[deviceKey] ?? 0) + 1,
+              );
+              if (join != null) {
+                await _sendMessageToDevice(device, deviceKey, join);
+              }
+            }
             // Ask for the punches sent while it was away (#6 level 3).
             await _requestResend(deviceKey);
           }
@@ -1106,6 +1144,11 @@ class BluetoothManager with ChangeNotifier {
             _resetPunchNumbers(deviceName);
             _startedThisRound.add(deviceName);
           }
+          // Joined the running round late, numbering on from our punches, or
+          // was in it all along (#19): keep the punch numbers we have.
+          if (state == "Joined" || state == "Running") {
+            _startedThisRound.add(deviceName);
+          }
           if (parsed["Resend"] == "Done") {
             _onResendDone(
               deviceName,
@@ -1415,6 +1458,7 @@ class BluetoothManager with ChangeNotifier {
             "Discovered writable characteristic ${characteristic.uuid} on $deviceName",
           );
         }
+        writable = commandTargets(writable, (c) => c.uuid.str128);
         if (writable.isNotEmpty) _writableCharacteristics[cacheKey] = writable;
       }
       final List<Future<void>> writeFutures =
@@ -1467,12 +1511,13 @@ class BluetoothManager with ChangeNotifier {
 
   // Sends a message to all currently connected Bluetooth devices.
   Future<void> sendMessageToAllConnectedDevices(String message) async {
-    final trimmedMessage = message.trim(); // Trims the message.
     // Refuses to send empty or "[]" messages.
-    if (trimmedMessage.isEmpty || trimmedMessage == "[]") {
+    if (message.trim().isEmpty || message.trim() == "[]") {
       debugPrint("Refusing to send empty/bracket message.");
       return;
     }
+    // Round start/reset get a round id; the round state is kept (#19).
+    final trimmedMessage = _roundSync.onSend(message.trim());
     // Start (1) / Reset (4): a new round with new punch numbers. Nothing of the
     // old round is in flight then (sensors are idle), unlike at End (#16).
     if (RegExp(r'"Command":[14]\b').hasMatch(trimmedMessage)) {

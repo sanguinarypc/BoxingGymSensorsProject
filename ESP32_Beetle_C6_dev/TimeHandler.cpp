@@ -46,6 +46,14 @@ void TimeHandler::restart() {
   isRunning = true;
 }
 
+// Set the elapsed time; a running timer keeps running from there (#19)
+void TimeHandler::setElapsed(unsigned long ms) {
+  elapsedTime = ms;
+  if (isRunning) {
+    startCountTime = millis() - ms;
+  }
+}
+
 // Get elapsed time in milliseconds
 unsigned long TimeHandler::getElapsedMilliseconds() {
   if (isRunning) {

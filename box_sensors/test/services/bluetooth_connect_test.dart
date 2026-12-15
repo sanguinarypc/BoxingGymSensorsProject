@@ -229,4 +229,13 @@ void main() {
     }
     expect(ble.connects.length, before);
   });
+
+  test('Commands go only to the Nordic UART RX, when the device has it', () {
+    const rx = '6E400002-B5A3-F393-E0A9-E50E24DCCA9E';
+    const clientFeatures = '00002b29-0000-1000-8000-00805f9b34fb';
+    String id(String uuid) => uuid;
+
+    expect(commandTargets([clientFeatures, rx], id), [rx]); // a sensor
+    expect(commandTargets([clientFeatures], id), [clientFeatures]); // no RX
+  });
 }

@@ -15,8 +15,7 @@ class BluetoothHandler {
 public:
   void begin(const char* deviceName);
   void sendMessage(const String& message);
-  String readMessage();
-  void clearMessage();
+  String readMessage();  // the next command from the phone, "" if none
   bool isDeviceConnected();
   bool isSubscribed();  // the phone listens to TX (it gets the punches)
 
@@ -24,7 +23,12 @@ private:
   BLEServer server;
   BLECharacteristic txCharacteristic;
   BLECharacteristic rxCharacteristic;
-  String receivedMessage;
+  // Commands wait here until loop() takes them: the phone may write several
+  // in a row (#19: settings, join, resend), and the BLE task that receives
+  // them is not the loop() task. One write is at most MTU - 3 = 244 bytes.
+  static const int MAX_MESSAGE = 245;
+  static const int MESSAGE_QUEUE_LENGTH = 8;
+  QueueHandle_t messageQueue = nullptr;
 };
 
 #endif  // BLUETOOTH_HANDLER_H
