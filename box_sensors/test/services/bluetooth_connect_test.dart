@@ -230,6 +230,62 @@ void main() {
     expect(ble.connects.length, before);
   });
 
+  test('Orange dot: a connected sensor not yet counting in a running round',
+      () async {
+    await manager.connectAllBoxerDevices();
+    manager.setMatchInProgress(true);
+    for (final n in all) {
+      expect(manager.isDeviceJoining(n), isFalse, reason: 'before Start: $n');
+    }
+
+    await manager.sendMessageToAllConnectedDevices(
+      '{"SensorSettings":{"RoundTime":"60000","BreakTime":"10000"}}',
+    );
+    await manager.sendMessageToAllConnectedDevices(
+      '{"RoundStatusCommand":{"Command":1}}',
+    );
+    // No "Started" from the sensors yet: orange; the BoxerServer never is.
+    expect(manager.isDeviceJoining('BlueBoxer'), isTrue);
+    expect(manager.isDeviceJoining('RedBoxer'), isTrue);
+    expect(manager.isDeviceJoining('BoxerServer'), isFalse);
+
+    manager.setMatchInProgress(false); // out of the match: never orange
+    expect(manager.isDeviceJoining('BlueBoxer'), isFalse);
+  });
+
+  test('Orange dot after a reconnect, until the sensor says "Joined"',
+      () async {
+    await manager.connectAllBoxerDevices();
+    manager.setMatchInProgress(true);
+    await manager.sendMessageToAllConnectedDevices(
+      '{"SensorSettings":{"RoundTime":"60000","BreakTime":"10000"}}',
+    );
+    await manager.sendMessageToAllConnectedDevices(
+      '{"RoundStatusCommand":{"Command":1}}',
+    );
+    manager.receiveForTest('BlueBoxer', '{"RoundState":"Started"}');
+    manager.receiveForTest('RedBoxer', '{"RoundState":"Started"}');
+    expect(manager.isDeviceJoining('BlueBoxer'), isFalse); // counting: green
+
+    // It restarts (RST) and the phone connects it again by itself.
+    ble._state(
+      DeviceIdentifier(_ids['BlueBoxer']!),
+      BmConnectionStateEnum.disconnected,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(manager.isDeviceConnected('BlueBoxer'), isFalse);
+    for (var i = 0; i < 50 && !manager.isDeviceConnected('BlueBoxer'); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    expect(manager.isDeviceConnected('BlueBoxer'), isTrue);
+    expect(manager.isDeviceJoining('BlueBoxer'), isTrue); // not counting yet
+    expect(manager.isDeviceJoining('RedBoxer'), isFalse); // never dropped
+
+    manager.receiveForTest('BlueBoxer', '{"RoundState":"Joined"}');
+    expect(manager.isDeviceJoining('BlueBoxer'), isFalse); // green again
+    manager.setMatchInProgress(false);
+  });
+
   test('Commands go only to the Nordic UART RX, when the device has it', () {
     const rx = '6E400002-B5A3-F393-E0A9-E50E24DCCA9E';
     const clientFeatures = '00002b29-0000-1000-8000-00805f9b34fb';

@@ -66,6 +66,10 @@ class RoundSync {
     return message;
   }
 
+  /// A round runs that a sensor can still join: started, not ended, not in
+  /// the break, more than a second left (paused counts as running).
+  bool get canJoin => _elapsedToJoin() != null;
+
   /// The settings to send first to a sensor that joins the running round (a
   /// restarted sensor lost them). Null when there is nothing to join.
   String? joinSettings() => _elapsedToJoin() == null ? null : _settings;

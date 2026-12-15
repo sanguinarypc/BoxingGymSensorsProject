@@ -149,6 +149,8 @@ class _ConnectHomeState extends ConsumerState<ConnectHomeScreen> {
                 isConnectedDevice3: bt.isDeviceConnected(
                   DeviceConfig.boxerServer,
                 ),
+                isJoiningDevice1: bt.isDeviceJoining(DeviceConfig.blueBoxer),
+                isJoiningDevice2: bt.isDeviceJoining(DeviceConfig.redBoxer),
               ),
             ],
           ),

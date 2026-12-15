@@ -126,6 +126,23 @@ void main() {
     expect(sync.joinCommand(nextPunch: 1), isNull);
   });
 
+  test('canJoin: in a running or paused round only', () {
+    sync.onSend(_settings(roundMinutes: 1));
+    expect(sync.canJoin, isFalse); // no round started
+    startRound();
+    expect(sync.canJoin, isTrue);
+    now += 20000;
+    sync.onSend(_command(2)); // paused: still a round to join
+    now += 60000;
+    expect(sync.canJoin, isTrue);
+    sync.onSend(_command(3));
+    now += 40000; // the round is over: the break
+    expect(sync.canJoin, isFalse);
+    startRound();
+    sync.onSend(_command(5)); // end
+    expect(sync.canJoin, isFalse);
+  });
+
   test('Without settings, only the round start is sent', () {
     startRound();
     now += 1000;

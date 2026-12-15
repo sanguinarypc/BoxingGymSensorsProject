@@ -1,4 +1,5 @@
 #include "BluetoothHandler.h"
+#include <services/gap/ble_svc_gap.h>  // NimBLE GAP service: the Appearance characteristic (0x2A01)
 
 static const BLEUUID SERVICE_BLE_UUID(SERVICE_UUID);
 static const BLEUUID RX_BLE_UUID(CHARACTERISTIC_UUID_RX);
@@ -52,6 +53,15 @@ void BluetoothHandler::begin(const char* deviceName) {
   if (!status) {
     Serial.printf("GATT server start failed: %s\n", status.toString());
   }
+
+  // Appearance 0x0540 Generic Sensor (Bluetooth Assigned Numbers 2.6): the same
+  // value in the GAP characteristic and in the advertisement, as Core Spec
+  // Supplement Part A 1.12 requires. The app finds the sensors by name.
+  int rc = ble_svc_gap_device_appearance_set(BLE_APPEARANCE_GENERIC_SENSOR);
+  if (rc != 0) {
+    Serial.printf("Appearance not set (rc=%d)\n", rc);
+  }
+  BLE.getAdvertising().setAppearance(BLE_APPEARANCE_GENERIC_SENSOR);
 
   // Enable scan response to include the device name.
   BLE.getAdvertising().setScanResponse(true);

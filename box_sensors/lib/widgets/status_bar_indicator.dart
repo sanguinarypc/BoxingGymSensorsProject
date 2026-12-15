@@ -7,12 +7,17 @@ class StatusBarIndicator extends StatefulWidget {
   final bool isConnectedDevice1;
   final bool isConnectedDevice2;
   final bool isConnectedDevice3;
+  // BlueBoxer / RedBoxer connected but not counting yet in the round (#21).
+  final bool isJoiningDevice1;
+  final bool isJoiningDevice2;
 
   const StatusBarIndicator({
     super.key,
     required this.isConnectedDevice1,
     required this.isConnectedDevice2,
     required this.isConnectedDevice3,
+    this.isJoiningDevice1 = false,
+    this.isJoiningDevice2 = false,
   });
 
   @override
@@ -42,6 +47,7 @@ class _StatusBarIndicatorState extends State<StatusBarIndicator> {
               children: [
                 BluetoothIndicator(
                   isConnected: widget.isConnectedDevice1,
+                  isJoining: widget.isJoiningDevice1,
                   deviceLabel: DeviceConfig.blueBoxer,
                 ),
                 BluetoothIndicator(
@@ -50,6 +56,7 @@ class _StatusBarIndicatorState extends State<StatusBarIndicator> {
                 ),
                 BluetoothIndicator(
                   isConnected: widget.isConnectedDevice2,
+                  isJoining: widget.isJoiningDevice2,
                   deviceLabel: DeviceConfig.redBoxer,
                 ),
               ],

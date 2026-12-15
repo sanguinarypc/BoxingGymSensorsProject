@@ -3,11 +3,14 @@ import 'package:material_ui/material_ui.dart';
 
 class BluetoothIndicator extends StatelessWidget {
   final bool isConnected;
+  // Connected but not counting yet in the running round: orange (#21).
+  final bool isJoining;
   final String deviceLabel;
 
   const BluetoothIndicator({
     super.key,
     required this.isConnected,
+    this.isJoining = false,
     required this.deviceLabel,
   });
 
@@ -26,7 +29,11 @@ class BluetoothIndicator extends StatelessWidget {
             ),
             child: Icon(
               Icons.circle,
-              color: isConnected ? Colors.green : Colors.red,
+              color: !isConnected
+                  ? Colors.red
+                  : isJoining
+                  ? Colors.orange
+                  : Colors.green,
               size: 14,
             ),
           ),

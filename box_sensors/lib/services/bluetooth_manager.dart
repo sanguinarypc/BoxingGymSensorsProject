@@ -244,6 +244,17 @@ class BluetoothManager with ChangeNotifier {
       connectedDevices[deviceName] ??
       false; // Returns true if connected, false otherwise or if name not found.
 
+  /// A sensor that is connected during a running round but is not counting
+  /// yet: it missed the start or came back, and has not answered "Started"
+  /// or "Joined". Shown orange, not green (#21).
+  bool isDeviceJoining(String deviceName) =>
+      deviceName != DeviceConfig.boxerServer &&
+      _matchInProgress &&
+      isDeviceConnected(deviceName) &&
+      _roundSync.canJoin &&
+      (!_startedThisRound.contains(deviceName) ||
+          _droppedSinceStarted.contains(deviceName));
+
   /// Safely notifies listeners.
   // Calls notifyListeners() only if the manager instance has not been disposed.
   void _safeNotifyListeners() {
@@ -832,9 +843,8 @@ class BluetoothManager with ChangeNotifier {
         true,
       ); // Updates the connection status.
       _safeNotifyListeners(); // Notifies listeners.
-      await Future.delayed(
-        const Duration(seconds: 1),
-      ); // Short delay for stability.
+      // No fixed wait here (there was 1 s until #23): connect() already
+      // waited for its MTU exchange, and the BLE calls run one at a time.
 
       // Listen for disconnection events.
       late final StreamSubscription<BluetoothConnectionState>
@@ -877,20 +887,23 @@ class BluetoothManager with ChangeNotifier {
         }
       });
 
-      // Requests a larger MTU (Maximum Transmission Unit) on Android for better performance.
       if (Platform.isAndroid) {
-        try {
-          int newMtu = await device.requestMtu(247); // Requests an MTU of 247.
-          debugPrint('Requested MTU = 247, actually set to: $newMtu');
-        } catch (mtuError, stackTrace) {
-          // Handles MTU request errors.
-          debugPrint(
-            'Error requesting MTU: $mtuError',
-          ); // Corrected string interpolation
-          _captureSentryException(
-            mtuError,
-            stackTrace: stackTrace,
-          ); // Reports error to Sentry.
+        // The larger MTU was already asked by connect() (flutter_blue_plus,
+        // mtu: 512 by default; the sensors answer 247). The Bluetooth spec
+        // allows that request once per connection, so no second one (#23).
+        debugPrint('MTU of $deviceKey: ${device.mtuNow}');
+        // Sensors: a short connection interval (11.25–15 ms instead of about
+        // 50 ms), so commands reach them sooner and with less difference
+        // between them, and a reconnect is ready sooner (#20, #21).
+        if (deviceKey != DeviceConfig.boxerServer) {
+          try {
+            await device.requestConnectionPriority(
+              connectionPriorityRequest: ConnectionPriority.high,
+            );
+          } catch (e, stackTrace) {
+            debugPrint('Error requesting connection priority: $e');
+            _captureSentryException(e, stackTrace: stackTrace);
+          }
         }
       }
       await discoverServices(
@@ -939,6 +952,7 @@ class BluetoothManager with ChangeNotifier {
       connectedDevices[deviceName] =
           status; // Updates the main connection status map.
       debugPrint('$deviceName connection status updated to: $status');
+      if (!status) _droppedSinceStarted.add(deviceName);
       _deviceConnectionNotifiers[deviceName]?.value =
           status; // Updates the ValueNotifier for this device.
       _updateConnectedDevicesCount(); // Updates the total connected devices count.
@@ -991,9 +1005,9 @@ class BluetoothManager with ChangeNotifier {
                 "✅ Subscribing to characteristic ${characteristic.uuid} for $deviceName.",
               );
               // Enables notifications for the characteristic.
+              // Returns once the sensor confirmed the subscription (descriptor
+              // write response), so no extra wait is needed after it (#21).
               await characteristic.setNotifyValue(true);
-              // Short delay after enabling notifications.
-              await Future.delayed(Duration(milliseconds: 400));
               // Listens to the characteristic's value stream.
               var subscription = characteristic.lastValueStream.listen(
                 (value) => _handleNotification(
@@ -1043,6 +1057,10 @@ class BluetoothManager with ChangeNotifier {
   // Sensors that said "Started"/"Reset" in this round: only their stored
   // punches belong to it, so only they are asked to resend.
   final Set<String> _startedThisRound = {};
+  // Sensors that dropped and have not said "Started"/"Joined"/"Running" since:
+  // orange after a reconnect, while _startedThisRound still holds them for
+  // the resend asked right after the join (#21).
+  final Set<String> _droppedSinceStarted = {};
   // When a resend was asked and its "Done" has not come yet, per sensor.
   final Map<String, DateTime> _resendPending = {};
 
@@ -1126,6 +1144,19 @@ class BluetoothManager with ChangeNotifier {
     }
   }
 
+  // The sensor counts in this round: its dot is green, not orange (#21).
+  void _markCounting(String deviceName) {
+    final added = _startedThisRound.add(deviceName);
+    if (_droppedSinceStarted.remove(deviceName) || added) {
+      _safeNotifyListeners();
+    }
+  }
+
+  /// A message as if [deviceName] had sent it (tests only).
+  @visibleForTesting
+  void receiveForTest(String deviceName, String message) =>
+      _handleNotification(utf8.encode(message), deviceName);
+
   void _handleNotification(List<int> value, String deviceName) async {
     if (_disposed) return; // Exits if the manager is disposed.
     try {
@@ -1142,12 +1173,13 @@ class BluetoothManager with ChangeNotifier {
           final state = parsed["RoundState"];
           if (state == "Started" || state == "Reset") {
             _resetPunchNumbers(deviceName);
-            _startedThisRound.add(deviceName);
+            // Counting now: its dot turns from orange to green (#21).
+            _markCounting(deviceName);
           }
           // Joined the running round late, numbering on from our punches, or
           // was in it all along (#19): keep the punch numbers we have.
           if (state == "Joined" || state == "Running") {
-            _startedThisRound.add(deviceName);
+            _markCounting(deviceName);
           }
           if (parsed["Resend"] == "Done") {
             _onResendDone(
