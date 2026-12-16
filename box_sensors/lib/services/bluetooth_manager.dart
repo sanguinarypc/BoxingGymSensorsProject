@@ -294,10 +294,11 @@ class BluetoothManager with ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  /// Schedule one rebuild 300 ms after the last call.
-  // Implements a debounce mechanism for UI updates to improve performance.
+  /// At most one rebuild every 300 ms. A call while one is pending does not
+  /// restart the wait (that froze the punch table ~10 s in fast bursts, Ε5):
+  /// the pending rebuild shows this change too.
   void _scheduleUIUpdate() {
-    _notifyDebounce?.cancel(); // Cancels any existing pending debounce timer.
+    if (_notifyDebounce != null) return;
     _notifyDebounce = Timer(const Duration(milliseconds: 300), () {
       // Sets a new timer.
       _notifyDebounce = null; // Clears the timer reference.

@@ -534,6 +534,32 @@ void main() {
     });
   });
 
+  test('Fast punches still show: the table redraws every 300 ms (Ε5)',
+      () async {
+    manager.setMatchInProgress(true);
+    final shown = <int>[]; // punches in the table at each redraw
+    manager.addListener(() => shown.add(manager.sensorDataList.length));
+
+    // A punch every 100 ms for 1.2 s, as in a fast burst: a wait for 300 ms
+    // of quiet never ends, and the table stayed frozen ~10 s on the phone.
+    for (var n = 1; n <= 12; n++) {
+      manager.receiveForTest(
+        'BlueBoxer',
+        'Punch Count: $n Timestamp: 00:01:${(n * 7).toString().padLeft(2, '0')} '
+            'Device: BlueBoxer | Sensor millivolts: 900',
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    expect(manager.sensorDataList, hasLength(12));
+    expect(shown, hasLength(inInclusiveRange(3, 5)),
+        reason: 'about one redraw per 300 ms while the punches go on');
+
+    // The last punch shows too, no later than 300 ms after it.
+    await Future<void>.delayed(const Duration(milliseconds: 350));
+    expect(shown.last, 12);
+    manager.setMatchInProgress(false);
+  });
+
   test('Commands go only to the Nordic UART RX, when the device has it', () {
     const rx = '6E400002-B5A3-F393-E0A9-E50E24DCCA9E';
     const clientFeatures = '00002b29-0000-1000-8000-00805f9b34fb';

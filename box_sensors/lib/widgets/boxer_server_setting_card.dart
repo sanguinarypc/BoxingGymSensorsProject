@@ -11,7 +11,10 @@ class BoxerServerSettingCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final bluetoothManager = ref.watch(bluetoothManagerProvider);
+    // Hidden (another tab) it does not listen to each Bluetooth update (Ε3).
+    final bluetoothManager = Visibility.of(context)
+        ? ref.watch(bluetoothManagerProvider)
+        : ref.read(bluetoothManagerProvider);
 
     return Card(
       color: theme.cardColor,

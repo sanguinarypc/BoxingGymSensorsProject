@@ -123,7 +123,12 @@ class _ConnectHomeScreenWidgetsState
 
   @override
   Widget build(BuildContext context) {
-    final bluetoothManager = ref.watch(bluetoothManagerProvider);
+    // Hidden (another tab, e.g. under a match) it does not listen: each
+    // Bluetooth update rebuilt it unseen, ~65 ms on the Honor (Ε1). Shown
+    // again, it rebuilds and listens.
+    final bluetoothManager = Visibility.of(context)
+        ? ref.watch(bluetoothManagerProvider)
+        : ref.read(bluetoothManagerProvider);
     final mergedDevices = <String>[];
 
     for (final t in widget.deviceOptions) {
