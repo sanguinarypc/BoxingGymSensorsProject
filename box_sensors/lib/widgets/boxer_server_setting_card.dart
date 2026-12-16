@@ -29,7 +29,7 @@ class BoxerServerSettingCard extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'BoxerServer',
+                    'BoxerServer - Arduino IoT only',
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,

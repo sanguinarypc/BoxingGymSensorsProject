@@ -247,15 +247,21 @@ class _StartMatchScreenState extends ConsumerState<StartMatchScreen> {
                   bluetoothManager.sendMessageToAllConnectedDevices(json);
                   ref.read(timerStateProvider).endMatchManually();
                 },
+                // The clock stops/starts at once; the screen is redrawn only
+                // after the commands have left for the sensors (#26).
                 onPause: () {
                   final json = _genRoundJson(pause);
-                  bluetoothManager.sendMessageToAllConnectedDevices(json);
-                  ref.read(timerStateProvider).pauseTimer();
+                  final timer = ref.read(timerStateProvider);
+                  final sent = bluetoothManager.sendMessageToAllConnectedDevices(json);
+                  timer.pauseTimer(redraw: false);
+                  timer.redrawAfter(sent);
                 },
                 onResume: () {
                   final json = _genRoundJson(resume);
-                  bluetoothManager.sendMessageToAllConnectedDevices(json);
-                  ref.read(timerStateProvider).resumeTimer();
+                  final timer = ref.read(timerStateProvider);
+                  final sent = bluetoothManager.sendMessageToAllConnectedDevices(json);
+                  timer.resumeTimer();
+                  timer.redrawAfter(sent);
                 },
               ),
 

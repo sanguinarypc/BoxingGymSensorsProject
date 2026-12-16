@@ -333,8 +333,8 @@ class TimerState with ChangeNotifier {
     notifyListeners();
   }
 
-  /// Pauses the timer.
-  void pauseTimer() => _safeCall(() {
+  /// Pauses the timer. With [redraw] false the screen is left to [redrawAfter].
+  void pauseTimer({bool redraw = true}) => _safeCall(() {
     if (_matchState == MatchState.running ||
         _matchState == MatchState.breakTime) {
       _timer?.cancel();
@@ -342,9 +342,24 @@ class TimerState with ChangeNotifier {
       _matchState = MatchState.paused;
       _isPauseButtonDisabled = true;
       _isResumeButtonDisabled = false;
-      notifyListeners();
+      if (redraw) notifyListeners();
     }
   });
+
+  /// Redraws the screen once [sent] is done, or after [limit] at the latest.
+  /// Rebuilding the match screen keeps Dart busy, and the Bluetooth plugin
+  /// hands commands to Android one at a time: a rebuild right after Pause held
+  /// back the second sensor's command by up to ~300 ms (#26).
+  Future<void> redrawAfter(
+    Future<void> sent, {
+    Duration limit = const Duration(milliseconds: 500),
+  }) async {
+    try {
+      await sent.timeout(limit, onTimeout: () {});
+    } finally {
+      _safeCall(notifyListeners);
+    }
+  }
 
   /// Resumes the timer if paused.
   void resumeTimer() => _safeCall(() {

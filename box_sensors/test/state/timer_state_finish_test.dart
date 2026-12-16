@@ -234,4 +234,78 @@ void main() {
       timer.dispose();
     });
   });
+
+  // Rebuilding the match screen right after Pause held back the second
+  // sensor's command (the Bluetooth plugin passes commands one at a time).
+  // The clock still stops at once; only the redraw waits for the send.
+  group('Pause/Resume: the screen is redrawn after the commands left (#26)', () {
+    test('Pause stops the clock at once and redraws when the send is done', () async {
+      final (timer, _) = await startGame();
+      var redraws = 0;
+      timer.addListener(() => redraws++);
+      final sent = Completer<void>();
+
+      timer.pauseTimer(redraw: false);
+      final done = timer.redrawAfter(sent.future, limit: const Duration(seconds: 5));
+      final at = timer.countdown;
+      expect(timer.isPaused, isTrue);
+      await Future<void>.delayed(const Duration(milliseconds: 1200));
+      expect(timer.countdown, at, reason: 'no tick while the commands are on their way');
+      expect(redraws, 0, reason: 'no rebuild before the commands left');
+
+      sent.complete();
+      await done;
+      expect(redraws, 1);
+      timer.dispose();
+    });
+
+    test('a send that never ends, or fails, still redraws', () async {
+      final (timer, _) = await startGame();
+      var redraws = 0;
+      timer.addListener(() => redraws++);
+
+      timer.pauseTimer(redraw: false);
+      final stuck = timer.redrawAfter(
+        Completer<void>().future,
+        limit: const Duration(milliseconds: 100),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(redraws, 0);
+      await stuck;
+      expect(redraws, 1, reason: 'redrawn at the limit');
+
+      await expectLater(
+        timer.redrawAfter(Future<void>.error(StateError('write failed'))),
+        throwsStateError,
+      );
+      expect(redraws, 2, reason: 'redrawn even when the send fails');
+      timer.dispose();
+    });
+
+    test('Resume redraws right after the send, not at the next tick', () async {
+      final (timer, _) = await startGame();
+      timer.pauseTimer();
+      var redraws = 0;
+      timer.addListener(() => redraws++);
+      final sent = Completer<void>();
+
+      timer.resumeTimer();
+      final done = timer.redrawAfter(sent.future);
+      expect(timer.isPaused, isFalse);
+      expect(redraws, 0);
+      sent.complete();
+      await done;
+      expect(redraws, 1);
+      timer.dispose();
+    });
+
+    test('pauseTimer() on its own still redraws at once', () async {
+      final (timer, _) = await startGame();
+      var redraws = 0;
+      timer.addListener(() => redraws++);
+      timer.pauseTimer();
+      expect(redraws, 1);
+      timer.dispose();
+    });
+  });
 }
