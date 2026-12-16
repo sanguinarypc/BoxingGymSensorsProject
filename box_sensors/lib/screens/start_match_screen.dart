@@ -194,74 +194,113 @@ class _StartMatchScreenState extends ConsumerState<StartMatchScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final bluetoothManager = ref.watch(bluetoothManagerProvider);
-    final timerState = ref.watch(timerStateProvider);
+    // The screen itself listens to almost nothing: each part below listens
+    // only to what it shows, so a clock tick redraws one line of text and not
+    // the whole screen, which kept Dart busy ~200 ms every second (#26 B).
+    final bluetoothManager = ref.read(bluetoothManagerProvider);
+    final timerState = ref.read(timerStateProvider);
+    final canPop = ref.watch(
+      timerStateProvider.select((t) => !t.isStartButtonDisabled || t.isEndMatch),
+    );
     final theme = Theme.of(context);
 
     return PopScope(
-      canPop: !timerState.isStartButtonDisabled || timerState.isEndMatch,
+      canPop: canPop,
       onPopInvokedWithResult: (didPop, result) {},
       child: Scaffold(
         body: SafeArea(
           child: Column(
             children: [
-              StartMatchHeader(
-                matchName: matchData?['matchName'],
-                timerState: timerState,
-                theme: theme,
+              Consumer(
+                builder: (context, ref, _) {
+                  ref.watch(
+                    timerStateProvider.select(
+                      (t) => (t.isEndMatch, t.isStartButtonDisabled),
+                    ),
+                  );
+                  return StartMatchHeader(
+                    matchName: matchData?['matchName'],
+                    timerState: timerState,
+                    theme: theme,
+                  );
+                },
               ),
               Container(
                 height: 24,
                 alignment: Alignment.center,
-                child: Text(
-                  timerState.isEndMatch
-                      ? "Match Ended – total rounds ${timerState.totalRounds}"
-                      : timerState.isBreak
-                      ? "Break time ${timerState.countdown}s left"
-                      : "Round ${timerState.round}: ${timerState.countdown}s left",
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: theme.colorScheme.primary,
-                  ),
+                // The only part redrawn on every clock tick.
+                child: Consumer(
+                  builder: (context, ref, _) {
+                    final text = ref.watch(
+                      timerStateProvider.select(
+                        (t) => t.isEndMatch
+                            ? "Match Ended – total rounds ${t.totalRounds}"
+                            : t.isBreak
+                            ? "Break time ${t.countdown}s left"
+                            : "Round ${t.round}: ${t.countdown}s left",
+                      ),
+                    );
+                    return Text(
+                      text,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: theme.colorScheme.primary,
+                      ),
+                    );
+                  },
                 ),
               ),
-              RoundControlsCard(
-                theme: theme,
-                isStartDisabled: timerState.isStartButtonDisabled,
-                isEndDisabled: timerState.isEndButtonDisabled,
-                isPauseDisabled: timerState.isPauseButtonDisabled,
-                isResumeDisabled: timerState.isResumeButtonDisabled,
-                onStart: () async {
-                  try {
-                    bluetoothManager.clearTable();
-                    _safeSetState(() => tableRows.clear());
-                    await _loadSettings();
-                    await _loadMatchAndStart(bluetoothManager);
-                  } catch (e, st) {
-                    _captureSentryException(e, stackTrace: st);
-                  }
-                },
-                onEnd: () {
-                  final json = _genRoundJson(end);
-                  bluetoothManager.sendMessageToAllConnectedDevices(json);
-                  ref.read(timerStateProvider).endMatchManually();
-                },
-                // The clock stops/starts at once; the screen is redrawn only
-                // after the commands have left for the sensors (#26).
-                onPause: () {
-                  final json = _genRoundJson(pause);
-                  final timer = ref.read(timerStateProvider);
-                  final sent = bluetoothManager.sendMessageToAllConnectedDevices(json);
-                  timer.pauseTimer(redraw: false);
-                  timer.redrawAfter(sent);
-                },
-                onResume: () {
-                  final json = _genRoundJson(resume);
-                  final timer = ref.read(timerStateProvider);
-                  final sent = bluetoothManager.sendMessageToAllConnectedDevices(json);
-                  timer.resumeTimer();
-                  timer.redrawAfter(sent);
+              Consumer(
+                builder: (context, ref, _) {
+                  final (startOff, endOff, pauseOff, resumeOff) = ref.watch(
+                    timerStateProvider.select(
+                      (t) => (
+                        t.isStartButtonDisabled,
+                        t.isEndButtonDisabled,
+                        t.isPauseButtonDisabled,
+                        t.isResumeButtonDisabled,
+                      ),
+                    ),
+                  );
+                  return RoundControlsCard(
+                    theme: theme,
+                    isStartDisabled: startOff,
+                    isEndDisabled: endOff,
+                    isPauseDisabled: pauseOff,
+                    isResumeDisabled: resumeOff,
+                    onStart: () async {
+                      try {
+                        bluetoothManager.clearTable();
+                        _safeSetState(() => tableRows.clear());
+                        await _loadSettings();
+                        await _loadMatchAndStart(bluetoothManager);
+                      } catch (e, st) {
+                        _captureSentryException(e, stackTrace: st);
+                      }
+                    },
+                    onEnd: () {
+                      final json = _genRoundJson(end);
+                      bluetoothManager.sendMessageToAllConnectedDevices(json);
+                      ref.read(timerStateProvider).endMatchManually();
+                    },
+                    // The clock stops/starts at once; the screen is redrawn only
+                    // after the commands have left for the sensors (#26).
+                    onPause: () {
+                      final json = _genRoundJson(pause);
+                      final timer = ref.read(timerStateProvider);
+                      final sent = bluetoothManager.sendMessageToAllConnectedDevices(json);
+                      timer.pauseTimer(redraw: false);
+                      timer.redrawAfter(sent);
+                    },
+                    onResume: () {
+                      final json = _genRoundJson(resume);
+                      final timer = ref.read(timerStateProvider);
+                      final sent = bluetoothManager.sendMessageToAllConnectedDevices(json);
+                      timer.resumeTimer();
+                      timer.redrawAfter(sent);
+                    },
+                  );
                 },
               ),
 

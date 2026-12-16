@@ -60,18 +60,21 @@ class _ConnectHomeState extends ConsumerState<ConnectHomeScreen> {
 
   @override
   Widget build(BuildContext c) {
-    final timerState = ref.watch(timerStateProvider);
-    final bt = ref.watch(bluetoothManagerProvider);
+    // Only what this shell shows: not every clock tick or Bluetooth update
+    // (each rebuilt the whole app shell under the match screen, #26 B).
+    final locked = ref.watch(
+      timerStateProvider.select((t) => t.isStartButtonDisabled),
+    );
 
     return Scaffold(
       drawer: IgnorePointer(
-        ignoring: timerState.isStartButtonDisabled,
+        ignoring: locked,
         child: NavBar(onTabTapped: _updateTabIndex),
       ),
       appBar: PreferredSize(
         preferredSize: const Size.fromHeight(40),
         child: IgnorePointer(
-          ignoring: timerState.isStartButtonDisabled,
+          ignoring: locked,
           child: Header(title: 'Box Sensors'),
         ),
       ),
@@ -124,7 +127,7 @@ class _ConnectHomeState extends ConsumerState<ConnectHomeScreen> {
 
       // ⬇️ ΜΟΝΗ αλλαγή: τυλίγουμε τις 2 μπάρες με AdaptiveSafeBottom
       bottomNavigationBar: IgnorePointer(
-        ignoring: timerState.isStartButtonDisabled,
+        ignoring: locked,
         child: AdaptiveSafeBottom(
           minBottom: 0, // δεν θέλουμε διπλό bottom padding
           horizontal: 0, // τα widgets έχουν ήδη δικά τους paddings
@@ -141,16 +144,28 @@ class _ConnectHomeState extends ConsumerState<ConnectHomeScreen> {
               ),
 
               // 2) Η μπάρα “connected devices”
-              StatusBarIndicator(
-                isConnectedDevice1: bt.isDeviceConnected(
-                  DeviceConfig.blueBoxer,
-                ),
-                isConnectedDevice2: bt.isDeviceConnected(DeviceConfig.redBoxer),
-                isConnectedDevice3: bt.isDeviceConnected(
-                  DeviceConfig.boxerServer,
-                ),
-                isJoiningDevice1: bt.isDeviceJoining(DeviceConfig.blueBoxer),
-                isJoiningDevice2: bt.isDeviceJoining(DeviceConfig.redBoxer),
+              Consumer(
+                builder: (context, ref, _) {
+                  final (blue, red, server, blueJoining, redJoining) = ref
+                      .watch(
+                        bluetoothManagerProvider.select(
+                          (bt) => (
+                            bt.isDeviceConnected(DeviceConfig.blueBoxer),
+                            bt.isDeviceConnected(DeviceConfig.redBoxer),
+                            bt.isDeviceConnected(DeviceConfig.boxerServer),
+                            bt.isDeviceJoining(DeviceConfig.blueBoxer),
+                            bt.isDeviceJoining(DeviceConfig.redBoxer),
+                          ),
+                        ),
+                      );
+                  return StatusBarIndicator(
+                    isConnectedDevice1: blue,
+                    isConnectedDevice2: red,
+                    isConnectedDevice3: server,
+                    isJoiningDevice1: blueJoining,
+                    isJoiningDevice2: redJoining,
+                  );
+                },
               ),
             ],
           ),
