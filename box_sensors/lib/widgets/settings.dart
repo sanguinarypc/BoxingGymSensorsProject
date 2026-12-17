@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:box_sensors/services/riverpod_imports.dart';
 import 'package:box_sensors/widgets/android_battery_setting_card.dart';
 import 'package:box_sensors/widgets/boxer_server_setting_card.dart';
+import 'package:box_sensors/widgets/other_bluetooth_devices_card.dart';
 import 'package:box_sensors/services/database_helper.dart';
 import 'package:box_sensors/services/providers.dart';
 import 'package:box_sensors/widgets/settings_header.dart';
@@ -532,6 +533,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                                 onSave: _saveSettings,
                               ),
                               const BoxerServerSettingCard(),
+                              const OtherBluetoothDevicesCard(),
                               WebServerSettingsCard(
                                 theme: theme,
                                 webServerUrlController: webServerUrlController,

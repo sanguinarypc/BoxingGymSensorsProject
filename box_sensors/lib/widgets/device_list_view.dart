@@ -13,6 +13,8 @@ class DeviceListView extends StatelessWidget {
   final Map<String, ValueNotifier<bool>> connectionNotifiers;
   final bool Function(String) isDeviceConnected;
   final void Function(String) onDisconnect;
+  /// Settings allow other devices (#27): they get Connect/Disconnect too.
+  final bool otherDevicesAllowed;
 
   const DeviceListView({
     super.key,
@@ -24,6 +26,7 @@ class DeviceListView extends StatelessWidget {
     required this.connectionNotifiers,
     required this.isDeviceConnected,
     required this.onDisconnect,
+    required this.otherDevicesAllowed,
   });
 
   @override
@@ -66,7 +69,7 @@ class DeviceListView extends StatelessWidget {
                         children: [
                           Expanded(
                             child: InkWell(
-                              onTap: () => onConnect(deviceName),
+                              onTap: () => _tap(context, deviceName),
                               child: Row(
                                 children: [
                                   // Left column, 48 high like the row:
@@ -137,9 +140,9 @@ class DeviceListView extends StatelessWidget {
                               ),
                             ),
                           ),
-                          // Our three devices: Disconnect when connected,
-                          // Connect when not. Other devices: no button, so
-                          // the name gets the whole width.
+                          // Disconnect when connected, Connect when not.
+                          // Other devices only when Settings allow them;
+                          // else no button, so the name gets the width.
                           if (connected) ...[
                             const Gap(8.0),
                             ElevatedButton(
@@ -157,8 +160,9 @@ class DeviceListView extends StatelessWidget {
                               child: const Text('Disconnect', maxLines: 1),
                             ),
                           ] else if (connectionNotifiers.containsKey(
-                            deviceName,
-                          )) ...[
+                                deviceName,
+                              ) ||
+                              otherDevicesAllowed) ...[
                             const Gap(8.0),
                             OutlinedButton(
                               onPressed: () => onConnect(deviceName),
@@ -191,11 +195,26 @@ class DeviceListView extends StatelessWidget {
   static const _slotSize = Size(96, 48);
   static const _slotPadding = EdgeInsets.symmetric(horizontal: 12);
 
+  // Another device while Settings do not allow it: a short note instead.
+  void _tap(BuildContext context, String deviceName) {
+    if (connectionNotifiers.containsKey(deviceName) || otherDevicesAllowed) {
+      onConnect(deviceName);
+      return;
+    }
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('Only Boxer devices can connect (see Settings).'),
+        ),
+      );
+  }
+
   /// Builds [child] with whether [deviceName] is connected, rebuilding when
   /// its connection notifier changes.
   Widget _connected(String deviceName, Widget Function(bool) child) {
     final notifier = connectionNotifiers[deviceName];
-    if (notifier == null) return child(false);
+    if (notifier == null) return child(isDeviceConnected(deviceName));
     return ValueListenableBuilder<bool>(
       valueListenable: notifier,
       builder: (context, isConn, _) =>

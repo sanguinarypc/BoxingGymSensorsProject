@@ -179,6 +179,7 @@ class _ConnectHomeScreenWidgetsState
                 connectionNotifiers: bluetoothManager.deviceConnectionNotifiers,
                 isDeviceConnected: bluetoothManager.isDeviceConnected,
                 onDisconnect: bluetoothManager.handleDisconnectDevice,
+                otherDevicesAllowed: bluetoothManager.otherDevicesAllowed,
               ),
             ),
           ),

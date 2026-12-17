@@ -22,19 +22,16 @@ void _captureSentryException(Object error, {StackTrace? stackTrace}) {
   Sentry.captureException(error, stackTrace: stackTrace);
 }
 
-/// Where commands are written: the Nordic UART RX characteristic of the
-/// sensors and the BoxerServer, when the device has it, else every writable
-/// one. The other writable one on the sensors (2B29, GATT Client Supported
+/// Where commands are written: only the Nordic UART RX characteristic of the
+/// sensors and the BoxerServer; a device without it gets no commands (#27).
+/// The other writable one on the sensors (2B29, GATT Client Supported
 /// Features) is not for commands, and writing there first delays the
 /// command by a write round trip (#19).
 @visibleForTesting
-List<T> commandTargets<T>(List<T> writable, String Function(T) uuid128) {
-  final rx = [
-    for (final c in writable)
-      if (uuid128(c).toLowerCase() == '6e400002-b5a3-f393-e0a9-e50e24dcca9e') c,
-  ];
-  return rx.isEmpty ? writable : rx;
-}
+List<T> commandTargets<T>(List<T> writable, String Function(T) uuid128) => [
+  for (final c in writable)
+    if (uuid128(c).toLowerCase() == '6e400002-b5a3-f393-e0a9-e50e24dcca9e') c,
+];
 
 // Manages all Bluetooth-related operations, including scanning, connecting,
 // data transmission, and state management for connected devices.
@@ -123,7 +120,11 @@ class BluetoothManager with ChangeNotifier {
 
   BluetoothManager() {
     _distributor = DataDistributionService(dbHelper);
-    _boxerServerSettingLoaded.then((_) => _safeNotifyListeners());
+    // One redraw once both Settings switches are read.
+    Future.wait([
+      _boxerServerSettingLoaded,
+      _otherDevicesSettingLoaded,
+    ]).then((_) => _safeNotifyListeners());
   }
 
   // BoxerServer on/off (Settings). Off: it is never connected, so nothing is
@@ -155,6 +156,48 @@ class BluetoothManager with ChangeNotifier {
       _shouldAutoReconnect = autoReconnect;
     }
     _safeNotifyListeners();
+  }
+
+  /// BlueBoxer, RedBoxer or BoxerServer; any other device is "other" (#27).
+  static bool isBoxerDevice(String deviceKey) =>
+      DeviceConfig.allDevices.contains(deviceKey);
+
+  // Other Bluetooth devices on/off (Settings, #27). Off (default): only the
+  // three Boxer devices connect. On: others connect too, for testing; they
+  // get no commands, send no data, are not reconnected, and are disconnected
+  // when a match starts. Kept in SharedPreferences, not the database.
+  static const otherDevicesAllowedKey = 'otherDevicesAllowed';
+  bool _otherDevicesAllowed = false;
+  bool get otherDevicesAllowed => _otherDevicesAllowed;
+  late final Future<void> _otherDevicesSettingLoaded = SharedPreferences
+      .getInstance()
+      .then(
+        (p) => _otherDevicesAllowed = p.getBool(otherDevicesAllowedKey) ?? false,
+      )
+      .catchError((Object e) {
+        debugPrint("Other devices setting not read, kept off: $e");
+        return false;
+      });
+
+  /// Allows other Bluetooth devices or not; off also disconnects them now.
+  Future<void> setOtherDevicesAllowed(bool allowed) async {
+    await _otherDevicesSettingLoaded;
+    _otherDevicesAllowed = allowed;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(otherDevicesAllowedKey, allowed);
+    debugPrint("Other devices ${allowed ? 'allowed' : 'not allowed'} (Settings).");
+    _safeNotifyListeners();
+    if (!allowed) await _disconnectOtherDevices();
+  }
+
+  // Disconnects every connected device that is not a Boxer device (#27).
+  Future<void> _disconnectOtherDevices() async {
+    for (final key in [...connectedBluetoothDevices.keys]) {
+      if (!isBoxerDevice(key) && connectedBluetoothDevices[key] != null) {
+        debugPrint("Disconnecting other device $key.");
+        await handleDisconnectDevice(key);
+      }
+    }
   }
 
   // Getters.
@@ -266,9 +309,10 @@ class BluetoothManager with ChangeNotifier {
   /// Updates the overall connected devices count.
   // Recalculates and updates the count of currently connected devices.
   void _updateConnectedDevicesCount() {
-    int count = connectedDevices.values
-        .where((c) => c)
-        .length; // Counts 'true' values in the connection status map.
+    // Only the Boxer devices: Connect all is for them (#27).
+    int count = connectedDevices.entries
+        .where((e) => e.value && isBoxerDevice(e.key))
+        .length; // Counts the connected Boxer devices.
     _connectedDevicesCount.value = count; // Updates the ValueNotifier.
   }
 
@@ -442,7 +486,8 @@ class BluetoothManager with ChangeNotifier {
   /// Disconnect all devices.
   // Iterates through all known devices and disconnects them if they are currently connected.
   Future<void> disconnectAllDevices() async {
-    for (final deviceName in connectedBluetoothDevices.keys) {
+    // A copy: another device that connects meanwhile adds a key (#27).
+    for (final deviceName in [...connectedBluetoothDevices.keys]) {
       // Iterate over all potential device names.
       if (connectedBluetoothDevices[deviceName] != null) {
         // If the device is mapped (implies connected or was recently).
@@ -461,9 +506,9 @@ class BluetoothManager with ChangeNotifier {
         connectedBluetoothDevices[deviceName]; // Get the BluetoothDevice object.
     if (device != null) {
       // Proceed if the device is known.
-      setAutoReconnect(
-        false,
-      ); // Temporarily disable auto-reconnect for this intentional disconnect.
+      // Temporarily disable auto-reconnect for this intentional disconnect;
+      // another device's disconnect leaves the sensors' as it is (#27).
+      if (isBoxerDevice(deviceName)) setAutoReconnect(false);
       try {
         await device.disconnect(); // Send disconnect command.
         // Wait for the connection state to confirm disconnection.
@@ -539,8 +584,9 @@ class BluetoothManager with ChangeNotifier {
       final scanSubscription = FlutterBluePlus.scanResults.listen(
         (results) {
           for (var result in results) {
-            if (target == null &&
-                result.device.platformName.trim() == deviceName) {
+            // The same key as the list: a device with no name is shown
+            // by its address (#27).
+            if (target == null && getDeviceKey(result.device) == deviceName) {
               // If the target device is found.
               target = result.device;
               debugPrint("Stopping scan for $deviceName early.");
@@ -732,6 +778,8 @@ class BluetoothManager with ChangeNotifier {
   void setMatchInProgress(bool value) {
     _matchInProgress = value;
     if (!value) _roundSync.clear();
+    // No other devices during a match: they are disconnected at its start.
+    if (value) unawaited(_disconnectOtherDevices());
   }
 
   // The running round as the phone sent it, for a sensor that rejoins (#19).
@@ -744,6 +792,7 @@ class BluetoothManager with ChangeNotifier {
     BluetoothDevice device,
     String deviceKey,
   ) async {
+    if (!isBoxerDevice(deviceKey)) return; // other devices: never (#27)
     if (!_reconnecting.add(deviceKey)) return;
     const idleDelays = [1, 2, 4, 8, 15, 30, 30, 30]; // seconds
     var attempt = 0;
@@ -857,7 +906,18 @@ class BluetoothManager with ChangeNotifier {
         return;
       }
     }
-    _shouldAutoReconnect = true; // allow auto‑reconnect for this new connection
+    // Another device: only when Settings allow it, never in a match (#27).
+    final isBoxer = isBoxerDevice(deviceKey);
+    if (!isBoxer) {
+      await _otherDevicesSettingLoaded;
+      if (!_otherDevicesAllowed || _matchInProgress) {
+        debugPrint("$deviceKey is not a Boxer device: not connecting.");
+        return;
+      }
+      connectedDevices.putIfAbsent(deviceKey, () => false); // to show it
+    } else {
+      _shouldAutoReconnect = true; // allow auto‑reconnect for this new connection
+    }
 
     // Verify actual connection state
     // Checks if the device is already considered connected.
@@ -880,6 +940,11 @@ class BluetoothManager with ChangeNotifier {
     try {
       // FBP requires a license argument. Attempts to connect to the device with a timeout.
       await _connectOneAtATime(device);
+      // Turned off, or a match started, while it was connecting (#27).
+      if (!isBoxer && (!_otherDevicesAllowed || _matchInProgress)) {
+        await device.disconnect();
+        return;
+      }
       connectedBluetoothDevices[deviceKey] =
           device; // Stores the connected device object.
       // A new connection: search its writable characteristics again.
@@ -932,6 +997,10 @@ class BluetoothManager with ChangeNotifier {
           _reconnectWithRetries(device, deviceKey);
         }
       });
+
+      // Another device is only connected: no services read, so it sends no
+      // data and gets no commands (#27).
+      if (!isBoxer) return;
 
       if (Platform.isAndroid) {
         // The larger MTU was already asked by connect() (flutter_blue_plus,
@@ -1535,8 +1604,8 @@ class BluetoothManager with ChangeNotifier {
     BluetoothDevice? fallbackDevice;
     String fallbackDeviceName = "";
     for (final entry in connectedBluetoothDevices.entries) {
-      // Iterates through connected devices.
-      if (entry.value != null) {
+      // Iterates through connected devices; never another device (#27).
+      if (entry.value != null && isBoxerDevice(entry.key)) {
         // If a device is found.
         fallbackDevice = entry.value;
         fallbackDeviceName = entry.key;
@@ -1669,8 +1738,8 @@ class BluetoothManager with ChangeNotifier {
       // Iterates through connected devices map.
       final deviceName = entry.key;
       final BluetoothDevice? device = entry.value;
-      if (device != null) {
-        // If the device object exists (is connected).
+      if (device != null && isBoxerDevice(deviceName)) {
+        // If the device object exists (is connected); others get nothing (#27).
         // Pause/resume reach the sensors as the round state with the phone's
         // time (#20); the BoxerServer gets the plain command, as before.
         final state = deviceName == DeviceConfig.boxerServer

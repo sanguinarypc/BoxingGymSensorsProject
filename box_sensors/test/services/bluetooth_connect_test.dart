@@ -6,6 +6,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:flutter_blue_plus_platform_interface/flutter_blue_plus_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,12 +17,14 @@ const _ids = {
   'BlueBoxer': '54:32:04:3F:E8:8E',
   'RedBoxer': 'F0:F5:BD:2C:11:E6',
   'BoxerServer': '11:22:33:44:55:66',
+  'OtherPhone': 'AA:BB:CC:DD:EE:FF', // not a Boxer device (#27)
 };
 
 /// How the fake answers one connect request.
 enum Answer { ok, gatt133, timeout }
 
-/// Stands in for the phone's Bluetooth: advertises the three devices when a
+/// Stands in for the phone's Bluetooth: advertises the three devices (and one
+/// other device, OtherPhone) when a
 /// scan starts and answers connects as [plan] says (default: ok).
 final class FakeBle extends FlutterBluePlusPlatform {
   final _adapter = StreamController<BmBluetoothAdapterState>.broadcast();
@@ -33,6 +36,8 @@ final class FakeBle extends FlutterBluePlusPlatform {
 
   final Map<String, List<Answer>> plan = {};
   final connects = <String>[];
+  /// Devices whose services the phone read (only then can it get data).
+  final discovered = <String>[];
   /// Every command written to a device, as (device, text).
   final writes = <(String, String)>[];
   final connectsWhileScanning = <String>[];
@@ -142,6 +147,7 @@ final class FakeBle extends FlutterBluePlusPlatform {
 
   @override
   Future<bool> discoverServices(BmDiscoverServicesRequest request) async {
+    discovered.add(_name(request.remoteId));
     Timer(const Duration(milliseconds: 10), () {
       _services.add(BmDiscoverServicesResult(
         remoteId: request.remoteId,
@@ -215,6 +221,7 @@ void main() {
   setUp(() {
     ble.plan.clear();
     ble.connects.clear();
+    ble.discovered.clear();
     ble.connectsWhileScanning.clear();
     ble.writes.clear();
     SharedPreferences.setMockInitialValues({}); // BoxerServer on (default)
@@ -560,12 +567,124 @@ void main() {
     manager.setMatchInProgress(false);
   });
 
+  group('Other Bluetooth devices (Settings, #27)', () {
+    const other = 'OtherPhone';
+    Future<void> waitUntil(bool Function() done) async {
+      for (var i = 0; i < 50 && !done(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+    }
+
+    test('Off (default): another device is not connected', () async {
+      expect(manager.otherDevicesAllowed, isFalse);
+
+      await manager.connectToDeviceByName(other);
+
+      expect(ble.connects, isNot(contains(other)));
+      expect(manager.isDeviceConnected(other), isFalse);
+    });
+
+    test('On: it connects, but gets no commands, sends no data and is not '
+        'reconnected; Connect all leaves it out', () async {
+      await manager.setOtherDevicesAllowed(true);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool(BluetoothManager.otherDevicesAllowedKey), isTrue);
+
+      await manager.connectAllBoxerDevices();
+      expect(ble.connects, isNot(contains(other)));
+
+      await manager.connectToDeviceByName(other);
+      expect(manager.isDeviceConnected(other), isTrue);
+      expect(ble.discovered, isNot(contains(other))); // no data from it
+
+      await manager.sendMessageToAllConnectedDevices(
+        '{"RoundStatusCommand":{"Command":1}}',
+      );
+      expect({for (final (to, _) in ble.writes) to}, {...all});
+
+      expect(manager.connectedDevicesCount.value, 3); // the Boxer devices only
+
+      // It drops by itself: the phone does not connect it again, even with
+      // the app on screen (where a sensor would be reconnected).
+      final binding = TestWidgetsFlutterBinding.instance;
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      addTearDown(() =>
+          binding.handleAppLifecycleStateChanged(AppLifecycleState.paused));
+      ble._state(
+        DeviceIdentifier(_ids[other]!),
+        BmConnectionStateEnum.disconnected,
+      );
+      // The auto reconnect would try after 1 s: wait past it.
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+      expect(manager.isDeviceConnected(other), isFalse);
+      expect(ble.connects.where((n) => n == other), hasLength(1));
+    });
+
+    test('Start Match disconnects it, none connects during the match, and the '
+        'sensors still reconnect', () async {
+      await manager.setOtherDevicesAllowed(true);
+      await manager.connectAllBoxerDevices();
+      await manager.connectToDeviceByName(other);
+      expect(manager.isDeviceConnected(other), isTrue);
+
+      manager.setMatchInProgress(true);
+      await waitUntil(() => !manager.isDeviceConnected(other));
+      expect(manager.isDeviceConnected(other), isFalse);
+      for (final n in all) {
+        expect(manager.isDeviceConnected(n), isTrue, reason: n);
+      }
+
+      await manager.connectToDeviceByName(other);
+      expect(manager.isDeviceConnected(other), isFalse);
+      expect(ble.connects.where((n) => n == other), hasLength(1));
+
+      // RedBoxer restarts in the match: the phone still connects it again.
+      ble._state(
+        DeviceIdentifier(_ids['RedBoxer']!),
+        BmConnectionStateEnum.disconnected,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await waitUntil(() => manager.isDeviceConnected('RedBoxer'));
+      expect(manager.isDeviceConnected('RedBoxer'), isTrue);
+      manager.setMatchInProgress(false);
+    });
+
+    test('A match that starts while it is connecting: it is dropped',
+        () async {
+      await manager.setOtherDevicesAllowed(true);
+      final connecting = manager.connectToDeviceByName(other);
+      // The fake answers 30 ms after the connect request: start the match
+      // in between.
+      while (!ble.connects.contains(other)) {
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+      manager.setMatchInProgress(true); // before the device answers
+
+      await connecting;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(manager.isDeviceConnected(other), isFalse);
+      manager.setMatchInProgress(false);
+    });
+
+    test('Turned off while connected: it is disconnected', () async {
+      await manager.setOtherDevicesAllowed(true);
+      await manager.connectToDeviceByName(other);
+      expect(manager.isDeviceConnected(other), isTrue);
+
+      await manager.setOtherDevicesAllowed(false);
+
+      expect(manager.isDeviceConnected(other), isFalse);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool(BluetoothManager.otherDevicesAllowedKey), isFalse);
+    });
+  });
+
   test('Commands go only to the Nordic UART RX, when the device has it', () {
     const rx = '6E400002-B5A3-F393-E0A9-E50E24DCCA9E';
     const clientFeatures = '00002b29-0000-1000-8000-00805f9b34fb';
     String id(String uuid) => uuid;
 
     expect(commandTargets([clientFeatures, rx], id), [rx]); // a sensor
-    expect(commandTargets([clientFeatures], id), [clientFeatures]); // no RX
+    expect(commandTargets([clientFeatures], id), isEmpty); // no RX: none (#27)
   });
 }
