@@ -56,122 +56,126 @@ class DeviceListView extends StatelessWidget {
                 ),
                 child: Padding(
                   padding: const EdgeInsets.all(12.0),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: InkWell(
-                          onTap: () => onConnect(deviceName),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
+                  // One row: icon over RSSI circle, name/distance, then
+                  // Connect/Disconnect for our three devices. At least 48 high.
+                  child: _connected(
+                    deviceName,
+                    (connected) => ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: InkWell(
+                              onTap: () => onConnect(deviceName),
+                              child: Row(
                                 children: [
-                                  Icon(
-                                    Icons.bluetooth,
-                                    color: theme.colorScheme.primary,
+                                  // Left column, 48 high like the row:
+                                  // icon 20 over RSSI circle 26 (2 gap).
+                                  Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        connected
+                                            ? Icons.bluetooth_connected
+                                            : Icons.bluetooth,
+                                        size: 20,
+                                        color: theme.colorScheme.primary,
+                                      ),
+                                      const Gap(2.0),
+                                      CircleAvatar(
+                                        backgroundColor: getRSSIColor(rssi),
+                                        radius: 13,
+                                        // 12 bold; "-100" and below shrink
+                                        // to stay inside the circle.
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 2,
+                                          ),
+                                          child: FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            child: Text(
+                                              '$rssi',
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                   const Gap(8.0),
                                   Expanded(
-                                    child: Text(
-                                      deviceName,
-                                      style: theme.textTheme.bodyMedium
-                                          ?.copyWith(color: textColor),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const Gap(8.0),
-                              Row(
-                                children: [
-                                  CircleAvatar(
-                                    backgroundColor: getRSSIColor(rssi),
-                                    radius: 16,
-                                    child: Text(
-                                      '$rssi',
-                                      style: const TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ),
-                                  const Gap(2.0),
-                                  Text.rich(
-                                    TextSpan(
-                                      text: 'dBm\nDistance:',
-                                      style: DefaultTextStyle.of(
-                                        context,
-                                      ).style.copyWith(fontSize: 10),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
-                                        TextSpan(
-                                          text:
-                                              ' ${distance.toStringAsFixed(2)} meter(s)',
-                                          style: DefaultTextStyle.of(
-                                            context,
-                                          ).style.copyWith(fontSize: 10),
+                                        // One line each, so a long name or
+                                        // distance never makes a card taller.
+                                        Text(
+                                          deviceName,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: theme.textTheme.bodyLarge
+                                              ?.copyWith(color: textColor),
+                                        ),
+                                        FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          alignment: Alignment.centerLeft,
+                                          child: Text(
+                                            'Distance: ${distance.toStringAsFixed(2)} meter(s)',
+                                            style: DefaultTextStyle.of(
+                                              context,
+                                            ).style.copyWith(fontSize: 12),
+                                          ),
                                         ),
                                       ],
                                     ),
                                   ),
                                 ],
                               ),
-                            ],
+                            ),
                           ),
-                        ),
-                      ),
-                      Column(
-                        mainAxisSize: MainAxisSize.min,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          if (connectionNotifiers.containsKey(deviceName))
-                            ValueListenableBuilder<bool>(
-                              valueListenable: connectionNotifiers[deviceName]!,
-                              builder: (context, isConn, child) {
-                                if (!isConn || !isDeviceConnected(deviceName)) {
-                                  return const SizedBox.shrink();
-                                }
-                                return ElevatedButton(
-                                  onPressed: () => onDisconnect(deviceName),
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: theme.colorScheme.primary,
-                                    foregroundColor:
-                                        theme.colorScheme.onPrimary,
-                                    elevation: 6,
-                                    shadowColor: theme.shadowColor,
-                                    surfaceTintColor:
-                                        theme.colorScheme.primaryContainer,
-                                    fixedSize: const Size(110, 48),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 0,
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.bluetooth,
-                                        color: theme.colorScheme.onPrimary,
-                                        size: 20,
-                                      ),
-                                      const Gap(1),
-                                      Text(
-                                        'Disconnect',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.visible,
-                                        style: TextStyle(
-                                          color: theme.colorScheme.onPrimary,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              },
-                            )
-                          else
-                            const SizedBox.shrink(),
+                          // Our three devices: Disconnect when connected,
+                          // Connect when not. Other devices: no button, so
+                          // the name gets the whole width.
+                          if (connected) ...[
+                            const Gap(8.0),
+                            ElevatedButton(
+                              onPressed: () => onDisconnect(deviceName),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: theme.colorScheme.primary,
+                                foregroundColor: theme.colorScheme.onPrimary,
+                                elevation: 6,
+                                shadowColor: theme.shadowColor,
+                                surfaceTintColor:
+                                    theme.colorScheme.primaryContainer,
+                                fixedSize: _slotSize,
+                                padding: _slotPadding,
+                              ),
+                              child: const Text('Disconnect', maxLines: 1),
+                            ),
+                          ] else if (connectionNotifiers.containsKey(
+                            deviceName,
+                          )) ...[
+                            const Gap(8.0),
+                            OutlinedButton(
+                              onPressed: () => onConnect(deviceName),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: theme.colorScheme.primary,
+                                side: BorderSide(
+                                  color: theme.colorScheme.primary,
+                                ),
+                                fixedSize: _slotSize,
+                                padding: _slotPadding,
+                              ),
+                              child: const Text('Connect', maxLines: 1),
+                            ),
+                          ],
                         ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -179,6 +183,23 @@ class DeviceListView extends StatelessWidget {
           }, childCount: devices.length),
         ),
       ],
+    );
+  }
+
+  // The Connect/Disconnect slot: 48 high (touch target), narrow enough for the
+  // distance at size 12 beside it on a 360 dp wide phone.
+  static const _slotSize = Size(96, 48);
+  static const _slotPadding = EdgeInsets.symmetric(horizontal: 12);
+
+  /// Builds [child] with whether [deviceName] is connected, rebuilding when
+  /// its connection notifier changes.
+  Widget _connected(String deviceName, Widget Function(bool) child) {
+    final notifier = connectionNotifiers[deviceName];
+    if (notifier == null) return child(false);
+    return ValueListenableBuilder<bool>(
+      valueListenable: notifier,
+      builder: (context, isConn, _) =>
+          child(isConn && isDeviceConnected(deviceName)),
     );
   }
 }

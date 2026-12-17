@@ -2,7 +2,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:gap/gap.dart';
 
-/// The bottom three rows: Scan, Connect All, Disconnect All.
+/// The bottom buttons: Scan and Disconnect all in one row, then Connect all.
 class ActionButtonsColumn extends StatelessWidget {
   final bool isScanning;
   final VoidCallback onScan;
@@ -25,29 +25,40 @@ class ActionButtonsColumn extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
+    // Scan and Disconnect all side by side (outlined), then Connect all,
+    // the main action, full width and nearest the thumb.
     return Column(
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            ElevatedButton.icon(
-              onPressed: onScan,
-              icon:
-                  Icon(Icons.refresh, color: theme.colorScheme.onPrimary),
-              label: const Text('Scan for Devices'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: theme.colorScheme.primary,
-                foregroundColor: theme.colorScheme.onPrimary,
-                elevation: 6,
-                shadowColor: theme.shadowColor,
-                surfaceTintColor:
-                    theme.colorScheme.primaryContainer,
-                fixedSize: const Size(300, 40),
+        SizedBox(
+          width: 300,
+          child: Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: onScan,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Scan'),
+                  style: _outlined(theme, enabled: true),
+                ),
               ),
-            ),
-          ],
+              const Gap(8.0),
+              Expanded(
+                child: ValueListenableBuilder<int>(
+                  valueListenable: connectedCountNotifier,
+                  builder: (context, count, _) {
+                    return OutlinedButton.icon(
+                      onPressed: count > 0 ? onDisconnectAll : null,
+                      icon: const Icon(Icons.bluetooth_disabled),
+                      label: const Text('Disconnect all', maxLines: 1),
+                      style: _outlined(theme, enabled: count > 0),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
         ),
-        const Gap(0.0),
+        const Gap(16.0), // Space between the two rows.
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -89,36 +100,7 @@ class ActionButtonsColumn extends StatelessWidget {
                     shadowColor: theme.shadowColor,
                     surfaceTintColor:
                         theme.colorScheme.primaryContainer,
-                    fixedSize: const Size(300, 40),
-                  ),
-                );
-              },
-            ),
-          ],
-        ),
-        const Gap(0.0),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            ValueListenableBuilder<int>(
-              valueListenable: connectedCountNotifier,
-              builder: (context, count, _) {
-                return ElevatedButton.icon(
-                  onPressed:
-                      count > 0 ? onDisconnectAll : null,
-                  icon: Icon(
-                    Icons.bluetooth_disabled,
-                    color: theme.colorScheme.onPrimary,
-                  ),
-                  label: const Text('Disconnect All Devices'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: theme.colorScheme.primary,
-                    foregroundColor: theme.colorScheme.onPrimary,
-                    elevation: 6,
-                    shadowColor: theme.shadowColor,
-                    surfaceTintColor:
-                        theme.colorScheme.primaryContainer,
-                    fixedSize: const Size(300, 40),
+                    fixedSize: const Size(300, 48),
                   ),
                 );
               },
@@ -126,6 +108,18 @@ class ActionButtonsColumn extends StatelessWidget {
           ],
         ),
       ],
+    );
+  }
+
+  /// Outlined in the primary colour; grey when [enabled] is false.
+  ButtonStyle _outlined(ThemeData theme, {required bool enabled}) {
+    return OutlinedButton.styleFrom(
+      foregroundColor: theme.colorScheme.primary,
+      side: BorderSide(
+        color: enabled ? theme.colorScheme.primary : theme.disabledColor,
+      ),
+      fixedSize: const Size.fromHeight(48),
+      padding: const EdgeInsets.symmetric(horizontal: 8),
     );
   }
 }
