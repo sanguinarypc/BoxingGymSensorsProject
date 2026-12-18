@@ -111,7 +111,7 @@ void printCurrentTime();
 String formatTimestamp(unsigned long timestamp);
 
 void setup() {
-  Serial.begin(9600);
+  Serial.begin(115200); // 9600 → 115200: στα 9600 οι εκτυπώσεις κάθε μηνύματος κρατούσαν ~0,45 s (#16/#22)
   delay(2000);
   Serial.println(F("\n[SETUP] Booting up device..."));
   ArduinoCloud.begin(ArduinoIoTPreferredConnection);
@@ -154,13 +154,11 @@ void loop() {
   bleHandler.poll();
   String incomingMessage = bleHandler.readMessage();
   if (incomingMessage.length() > 0) {
-    Serial.print(F("[LOOP] Received raw BLE message: "));
-    Serial.println(incomingMessage);
+    // Το μήνυμα το τυπώνει ήδη το BluetoothHandler (onRxWrite)· εδώ δεν το ξανατυπώνουμε (#16/#22).
     bleHandler.clearMessage();
     if (incomingMessage.startsWith("{")) {
-      Serial.println(F("[LOOP] Message starts with '{', attempting JSON parse..."));
       JsonHandler::parseIncoming(incomingMessage);
-      ArduinoCloud.update();  // στέλνουμε τις νέες τιμές άμεσα
+      // Οι νέες τιμές φεύγουν στο ArduinoCloud.update() της αρχής του επόμενου loop() (#16/#22).
     } else {
       Serial.println(F("[LOOP] Incoming message does not start with '{'. Not treated as JSON."));
     }
