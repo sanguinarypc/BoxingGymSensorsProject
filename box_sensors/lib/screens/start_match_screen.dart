@@ -1,6 +1,7 @@
 // lib/screens_widgets/start_match_screen.dart
 import 'dart:async';
 import 'dart:convert';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:box_sensors/services/riverpod_imports.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
@@ -29,6 +30,12 @@ class _StartMatchScreenState extends ConsumerState<StartMatchScreen> {
   final List<DataRow> tableRows = [];
 
   final ValueNotifier<int> _countdownNotifier = ValueNotifier<int>(0);
+  // Beep on 3, 2, 1 of the Get Ready countdown (sound loaded ahead). Each beep
+  // stops and restarts it: the Honor reports "complete" ~1.7 s late, and a play
+  // before that is ignored. ReleaseMode.stop keeps it loaded. Not lowLatency:
+  // it never reports completion.
+  final AudioPlayer _beep = AudioPlayer()..setReleaseMode(ReleaseMode.stop);
+  static final _beepSound = AssetSource('sounds/timetick.mp3');
 
   static const int start = 1, pause = 2, resume = 3, end = 5;
 
@@ -44,6 +51,7 @@ class _StartMatchScreenState extends ConsumerState<StartMatchScreen> {
   @override
   void dispose() {
     _countdownNotifier.dispose();
+    _beep.dispose();
     super.dispose();
   }
 
@@ -97,6 +105,7 @@ class _StartMatchScreenState extends ConsumerState<StartMatchScreen> {
     if (!mounted || settings == null) return;
     final int totalSecs = settings!['secondsBeforeRoundBegins'] ?? 5;
     _countdownNotifier.value = totalSecs;
+    unawaited(_beep.setSource(_beepSound).catchError((_) {}));
 
     showDialog(
       context: context,
@@ -163,6 +172,9 @@ class _StartMatchScreenState extends ConsumerState<StartMatchScreen> {
       await Future.delayed(const Duration(seconds: 1));
       if (!mounted) return;
       _countdownNotifier.value = i;
+      if (i >= 1 && i <= 3) {
+        unawaited(_beep.stop().then((_) => _beep.resume()).catchError((_) {}));
+      }
     }
 
     if (mounted) {

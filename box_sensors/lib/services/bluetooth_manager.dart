@@ -3,9 +3,11 @@ import 'dart:async'; // Required for asynchronous operations like Timers and Str
 import 'dart:convert'; // Required for encoding and decoding data, e.g., UTF-8 and JSON.
 import 'dart:io'
     show
+        File,
         Platform; // Used to check the current operating system platform (e.g., Android, iOS).
 import 'dart:math'; // Provides mathematical functions like pow (for power).
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/widgets.dart'; // For WidgetsBinding and AppLifecycleState
 import 'package:flutter_blue_plus/flutter_blue_plus.dart'; // Main library for Bluetooth Low Energy (BLE) interactions.
 import 'package:box_sensors/state/timer_state.dart'; // Custom class for managing timer states within the application.
@@ -16,6 +18,7 @@ import 'package:box_sensors/models/sensor_data.dart';
 import 'package:box_sensors/services/data_distribution_service.dart';
 import 'package:box_sensors/services/round_sync.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:path_provider/path_provider.dart';
 
 void _captureSentryException(Object error, {StackTrace? stackTrace}) {
   if (!Sentry.isEnabled) return;
@@ -1329,6 +1332,44 @@ class BluetoothManager with ChangeNotifier {
   void receiveForTest(String deviceName, String message) =>
       _handleNotification(utf8.encode(message), deviceName);
 
+  // Test punches (debug app only, off by default): at each round Start, punches
+  // made inside the app as if the sensors sent them, 250 per boxer in 55 s.
+  // They take the same path as real ones (grid, web dashboard, BoxerServer).
+  // On:  adb shell run-as com.sanguinarypc.box_sensors.debug touch app_flutter/test_punches_on
+  // Off: adb shell run-as com.sanguinarypc.box_sensors.debug rm app_flutter/test_punches_on
+  int _testPunchesGen = 0;
+  Future<void> _startTestPunches() async {
+    if (!kDebugMode) return;
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      if (!File('${dir.path}/test_punches_on').existsSync()) return;
+    } on Exception {
+      return; // No app folder (e.g. in unit tests): the switch counts as off.
+    }
+    final gen = ++_testPunchesGen;
+    final count = {'BlueBoxer': 0, 'RedBoxer': 0};
+    final sw = Stopwatch()..start();
+    void hit(String d) {
+      final c = count[d] = count[d]! + 1;
+      final s = sw.elapsed.inSeconds;
+      final ts =
+          "00:${(s ~/ 60).toString().padLeft(2, '0')}:${(s % 60).toString().padLeft(2, '0')}";
+      _handleNotification(
+        utf8.encode('Punch Count: $c Timestamp: $ts Device: $d | Sensor millivolts: 900'),
+        d,
+      );
+    }
+
+    void step() {
+      if (gen != _testPunchesGen || _disposed || count['BlueBoxer']! >= 250) return;
+      hit('BlueBoxer');
+      hit('RedBoxer');
+      Timer(const Duration(milliseconds: 220), step);
+    }
+
+    Timer(const Duration(milliseconds: 500), step);
+  }
+
   void _handleNotification(List<int> value, String deviceName) async {
     if (_disposed) return; // Exits if the manager is disposed.
     try {
@@ -1723,6 +1764,8 @@ class BluetoothManager with ChangeNotifier {
       return;
     }
     // Round start/reset get a round id; the round state is kept (#19).
+    // Plain round Start only (not the join command with an Id).
+    if (message.contains('"Command":1}')) _startTestPunches();
     final trimmedMessage = _roundSync.onSend(message.trim());
     // Start (1) / Reset (4): a new round with new punch numbers. Nothing of the
     // old round is in flight then (sensors are idle), unlike at End (#16).
