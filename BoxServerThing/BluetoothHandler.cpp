@@ -67,6 +67,10 @@ void BluetoothHandler::begin(const char* deviceName) {
     while (1);
   }
 
+  // Ζητά από το κινητό ραντεβού κάθε 7,5–15 ms (μονάδες 1,25 ms: 6–12) αντί για τα ~30 ms του Android (#16/#22).
+  // Η ArduinoBLE το στέλνει τη στιγμή της σύνδεσης.
+  BLE.setConnectionInterval(6, 12);
+
   // Ορισμός του τοπικού ονόματος της συσκευής BLE (αυτό που φαίνεται στις σαρώσεις).
   BLE.setLocalName(_deviceName);
   // Ορισμός της υπηρεσίας που θα διαφημίζεται (η υπηρεσία NUS).
@@ -198,11 +202,9 @@ void BluetoothHandler::onRxWrite(BLEDevice central, BLECharacteristic characteri
     // Αποθήκευση του ληφθέντος και επεξεργασμένου μηνύματος στο μέλος 'receivedMessage'
     // του αντικειμένου BluetoothHandler, μέσω του στατικού δείκτη 'instance'.
     instance->receivedMessage = incoming;
-
-    Serial.print(F("[BLE Handler] Received RX from ["));
-    Serial.print(central.address()); // Εκτύπωση της διεύθυνσης MAC της κεντρικής συσκευής για debugging.
-    Serial.print(F("]: "));
-    Serial.println(incoming);
+    // Χωρίς εκτύπωση ανά μήνυμα (#16/#22): στο UNO R4 το Serial.print μπλοκάρει σε κάθε byte και
+    // εδώ, μέσα στο BLE.poll(), καθυστερούσε και την επιβεβαίωση προς το κινητό.
+    // Η σύνοψη ανά 5 s τυπώνεται στο loop() ([STATS]).
   }
 }
 

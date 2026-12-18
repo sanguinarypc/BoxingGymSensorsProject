@@ -27,14 +27,23 @@ if (!fs.existsSync(HISTORY_DIR)) {
 
 // Middleware
 app.use(cors()); // Allow cross-origin requests (for Flutter app)
-const apiLimiter = rateLimit({
-    windowMs: 60 * 1000,
-    limit: 300,
-    standardHeaders: 'draft-8',
-    legacyHeaders: false,
-    message: { error: 'Too many requests, please try again shortly' }
-});
-app.use('/api', apiLimiter);
+// Two separate counters (18/12/2026): punches from the phone and dashboard page reads.
+// With one shared limit of 300/min, a fast match (~390 punches/min) plus the page polling
+// every 1 s from the same address got 429s and the Match Total lost punches.
+// 1200/min = 20/s: the sensors debounce 200 ms, so at most ~10 punches/s for both boxers.
+function makeLimiter(limit) {
+    return rateLimit({
+        windowMs: 60 * 1000,
+        limit,
+        standardHeaders: 'draft-8',
+        legacyHeaders: false,
+        message: { error: 'Too many requests, please try again shortly' }
+    });
+}
+const punchLimiter = makeLimiter(1200); // POST /api/data from the phone
+const readLimiter = makeLimiter(1200);  // dashboard pages (polling 1/s each), history, clear
+app.use('/api', (req, res, next) =>
+    (req.method === 'POST' ? punchLimiter : readLimiter)(req, res, next));
 app.use(bodyParser.json({ limit: '1mb' }));
 app.use(express.static('public')); // Serve static files (dashboard)
 

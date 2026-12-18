@@ -58,8 +58,7 @@ public:
       }
     }
     else {
-      Serial.println(F("JsonHandler - Received punch data JSON. Parsing..."));
-
+      // Χωρίς εκτύπωση ανά μπουνιά: στο UNO R4 το Serial.print μπλοκάρει σε κάθε byte (#16/#22).
       const char* devStr   = doc["deviceStr"];
       const char* oppDev   = doc["oppositeDevice"];
       const char* punchStr = doc["punchCount"];
@@ -86,13 +85,11 @@ public:
         blueBoxer_punchCount  = punchScore;
         blueBoxer_timestamp   = timeStr; //tsRaw;
         blueBoxer_sensorValue = sensorValue;
-        Serial.println(F("JsonHandler - Data attributed to BlueBoxer (hit on RedBoxer)."));
       }
       else if (deviceString == "BlueBoxer") {
         redBoxer_punchCount   = punchScore;
         redBoxer_timestamp    = timeStr; // tsRaw;
         redBoxer_sensorValue  = sensorValue;
-        Serial.println(F("JsonHandler - Data attributed to RedBoxer (hit on BlueBoxer)."));
       }
       else if (devStr != nullptr) {
         Serial.print(F("JsonHandler - Unknown deviceStr for boxer-specific logic: "));
@@ -149,21 +146,56 @@ void setup() {
   Serial.println(F("[SETUP] Device setup complete. Entering main loop."));
 }
 
+// --- Συγχώνευση (#16/#22) ---
+// Το Bluetooth διαβάζεται σε κάθε γύρο. Το Cloud ενημερώνεται σταθερά κάθε CLOUD_UPDATE_INTERVAL_MS
+// με τις ΤΕΛΕΥΤΑΙΕΣ τιμές (οι μεταβλητές του Cloud κρατούν μόνο την τελευταία τιμή· οι μετρητές είναι αθροιστικοί).
+const unsigned long CLOUD_UPDATE_INTERVAL_MS = 250;
+const unsigned long STATS_INTERVAL_MS        = 5000;
+unsigned long lastCloudUpdateMs = 0;
+unsigned long lastStatsMs       = 0;
+
+// Σύνοψη χρόνων ανά 5 s (μία γραμμή, αντί για εκτύπωση ανά μήνυμα).
+unsigned long statMsgs = 0, statPolls = 0, statPollUs = 0, statPollMaxUs = 0;
+unsigned long statCloudCalls = 0, statCloudUs = 0, statCloudMaxUs = 0;
+
 void loop() {
-  ArduinoCloud.update();
+  unsigned long t0 = micros();
   bleHandler.poll();
+  unsigned long dt = micros() - t0;
+  statPolls++; statPollUs += dt; if (dt > statPollMaxUs) statPollMaxUs = dt;
+
   String incomingMessage = bleHandler.readMessage();
   if (incomingMessage.length() > 0) {
-    // Το μήνυμα το τυπώνει ήδη το BluetoothHandler (onRxWrite)· εδώ δεν το ξανατυπώνουμε (#16/#22).
     bleHandler.clearMessage();
+    statMsgs++;
     if (incomingMessage.startsWith("{")) {
       JsonHandler::parseIncoming(incomingMessage);
-      // Οι νέες τιμές φεύγουν στο ArduinoCloud.update() της αρχής του επόμενου loop() (#16/#22).
     } else {
       Serial.println(F("[LOOP] Incoming message does not start with '{'. Not treated as JSON."));
     }
   }
-  // delay(10);
+
+  unsigned long now = millis();
+  if (now - lastCloudUpdateMs >= CLOUD_UPDATE_INTERVAL_MS) {
+    lastCloudUpdateMs = now;
+    t0 = micros();
+    ArduinoCloud.update();
+    dt = micros() - t0;
+    statCloudCalls++; statCloudUs += dt; if (dt > statCloudMaxUs) statCloudMaxUs = dt;
+  }
+
+  if (now - lastStatsMs >= STATS_INTERVAL_MS) {
+    lastStatsMs = now;
+    Serial.print(F("[STATS] 5s msgs=")); Serial.print(statMsgs);
+    Serial.print(F(" polls=")); Serial.print(statPolls);
+    Serial.print(F(" poll_avg_us=")); Serial.print(statPolls ? statPollUs / statPolls : 0);
+    Serial.print(F(" poll_max_us=")); Serial.print(statPollMaxUs);
+    Serial.print(F(" cloud=")); Serial.print(statCloudCalls);
+    Serial.print(F(" cloud_avg_us=")); Serial.print(statCloudCalls ? statCloudUs / statCloudCalls : 0);
+    Serial.print(F(" cloud_max_us=")); Serial.println(statCloudMaxUs);
+    statMsgs = statPolls = statPollUs = statPollMaxUs = 0;
+    statCloudCalls = statCloudUs = statCloudMaxUs = 0;
+  }
 }
 
 String formatTimestamp(unsigned long timestamp) {
