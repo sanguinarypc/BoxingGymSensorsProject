@@ -126,3 +126,6 @@ box_sensors/SCRIPTS_AND_TESTS.md
 box_sensors/DART_MCP_SERVER.md
 box_sensors/BLUETOOTH_HCI_SNOOP.md
 box_sensors/scripts/
+
+# PCB (KiCad) — τοπικό, όχι στο GitHub (19/12/2026)
+pcb/
