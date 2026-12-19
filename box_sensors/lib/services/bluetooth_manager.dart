@@ -17,6 +17,7 @@ import 'package:box_sensors/utils/device_config.dart';
 import 'package:box_sensors/models/sensor_data.dart';
 import 'package:box_sensors/services/data_distribution_service.dart';
 import 'package:box_sensors/services/round_sync.dart';
+import 'package:box_sensors/services/boxer_server_punch_queue.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -1844,7 +1845,15 @@ class BluetoothManager with ChangeNotifier {
       dataMap,
     ); // Encodes the map to a JSON string.
     debugPrint("Sending data to BoxerServer (JSON): $dataMessage");
+    // Waits its turn: commands to the BoxerServer go ahead of it (#29).
+    _boxerServerPunches.add(dataMessage);
+  }
 
+  // The BoxerServer punch queue hands each punch here, one at a time (#29).
+  late final BoxerServerPunchQueue _boxerServerPunches =
+      BoxerServerPunchQueue(_writeToBoxerServer);
+
+  Future<void> _writeToBoxerServer(String dataMessage) async {
     final boxerServerDevice =
         connectedBluetoothDevices[DeviceConfig
             .boxerServer]; // Gets the BoxerServer device object.
