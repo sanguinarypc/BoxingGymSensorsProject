@@ -459,8 +459,6 @@ class BluetoothManager with ChangeNotifier {
             ), // Use provided timeout or default to 4 seconds.
         androidScanMode: AndroidScanMode
             .lowLatency, // Use low latency scan mode on Android for faster discovery.
-        androidUsesFineLocation:
-            true, // Indicate that fine location permission is used (required for BLE on Android).
       );
       // Wait until the scan is no longer active.
       await FlutterBluePlus.isScanning.where((val) => val == false).first;
@@ -643,7 +641,6 @@ class BluetoothManager with ChangeNotifier {
       await FlutterBluePlus.startScan(
         timeout: const Duration(seconds: 3),
         androidScanMode: AndroidScanMode.lowLatency,
-        androidUsesFineLocation: true,
       );
       // 5️⃣ Wait for scan to finish
       // Waits for the scan to complete.

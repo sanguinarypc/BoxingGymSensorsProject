@@ -41,6 +41,8 @@ final class FakeBle extends FlutterBluePlusPlatform {
   /// Every command written to a device, as (device, text).
   final writes = <(String, String)>[];
   final connectsWhileScanning = <String>[];
+  /// The settings of every scan the phone was asked to start.
+  final scans = <BmScanSettings>[];
   bool scanning = false;
 
   String _name(DeviceIdentifier id) =>
@@ -77,6 +79,7 @@ final class FakeBle extends FlutterBluePlusPlatform {
   @override
   Future<bool> startScan(BmScanSettings settings) async {
     scanning = true;
+    scans.add(settings);
     // Each device advertises twice, as real scan results repeat.
     for (var i = 0; i < 2; i++) {
       Timer(Duration(milliseconds: 20 + 20 * i), () {
@@ -265,6 +268,19 @@ void main() {
     for (final n in all) {
       expect(manager.isDeviceConnected(n), isTrue, reason: n); // fix B
     }
+  });
+
+  test('No scan asks for location: Android 12+ would refuse it', () async {
+    // The manifest declares ACCESS_FINE_LOCATION only up to Android 11.
+    ble.scans.clear();
+    await manager.startScan(timeout: const Duration(milliseconds: 100));
+    await manager.connectToDeviceByName('BlueBoxer');
+    await manager.disconnectAllDevices();
+    await manager.connectAllBoxerDevices();
+
+    expect(ble.scans, hasLength(3));
+    expect(ble.scans.map((s) => s.androidUsesFineLocation),
+        everyElement(isFalse));
   });
 
   test('Single connect retries after a 5 s timeout', () async {
