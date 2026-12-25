@@ -1,0 +1,32 @@
+# Checks that the app builds for iPhone, on a GitHub macOS machine.
+# It does not sign the app and does not publish anything.
+name: iOS build
+
+# Runs only when someone presses "Run workflow" on the Actions page.
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: box_sensors
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v7
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+
+      - name: Get the packages
+        run: flutter pub get
+
+      - name: Build for iPhone (unsigned)
+        run: flutter build ios --release --no-codesign
