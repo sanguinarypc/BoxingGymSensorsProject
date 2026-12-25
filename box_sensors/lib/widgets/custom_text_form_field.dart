@@ -7,6 +7,9 @@ class CustomTextFormField extends StatelessWidget {
   final TextInputType keyboardType;
   final String? Function(String?)? validator;
   final IconData? suffixIcon;  // <-- add this field
+  final VoidCallback? onSuffixIconPressed; // makes the icon a button
+  final String? suffixIconTooltip;
+  final bool obscureText;
   final bool autocorrect; // false for URLs: the keyboard must not change them
 
   const CustomTextFormField({
@@ -16,6 +19,9 @@ class CustomTextFormField extends StatelessWidget {
     this.keyboardType = TextInputType.text,
     this.validator,
     this.suffixIcon,           // <-- make it optional
+    this.onSuffixIconPressed,
+    this.suffixIconTooltip,
+    this.obscureText = false,
     this.autocorrect = true,
   });
 
@@ -25,6 +31,7 @@ class CustomTextFormField extends StatelessWidget {
     return TextFormField(
       controller: controller,
       keyboardType: keyboardType,
+      obscureText: obscureText,
       autocorrect: autocorrect,
       enableSuggestions: autocorrect,
       validator: validator,
@@ -41,9 +48,15 @@ class CustomTextFormField extends StatelessWidget {
         ),
 
         // only show an icon if one was passed in
-        suffixIcon: suffixIcon != null 
-            ? Icon(suffixIcon, color: theme.iconTheme.color) 
-            : null,
+        suffixIcon: suffixIcon == null
+            ? null
+            : onSuffixIconPressed == null
+            ? Icon(suffixIcon, color: theme.iconTheme.color)
+            : IconButton(
+                icon: Icon(suffixIcon, color: theme.iconTheme.color),
+                tooltip: suffixIconTooltip,
+                onPressed: onSuffixIconPressed,
+              ),
       ),
     );
   }

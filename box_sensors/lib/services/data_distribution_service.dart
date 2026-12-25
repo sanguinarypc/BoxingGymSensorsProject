@@ -3,9 +3,13 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:box_sensors/models/match_result.dart';
+import 'package:box_sensors/services/dashboard_key.dart';
 import 'package:box_sensors/services/database_helper.dart';
 import 'package:box_sensors/utils/device_config.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
+
+/// What happened to a changed result on the dashboard.
+enum DashboardUpdate { updated, notFound, wrongKey, noAnswer, notUsed }
 
 /// Handles the distribution of sensor data to external systems (Web Server)
 /// and internal storage (SQLite Database).
@@ -45,6 +49,11 @@ class DataDistributionService {
     }
   }
 
+  /// Our own live dashboard shows only the matches of its owner: without the
+  /// key, the app (as downloaded from the store) sends nothing to it.
+  bool _isPrivate(String url, String key) =>
+      key.isEmpty && url.trim() == DeviceConfig.webServerUrl;
+
   /// Sends data to the external Web Dashboard via HTTP POST.
   Future<void> sendToWebServer({
     required String deviceStr,
@@ -59,6 +68,8 @@ class DataDistributionService {
       final settings = await _dbHelper.fetchSettings();
       final url =
           settings?['webServerUrl'] as String? ?? DeviceConfig.webServerUrl;
+      final key = await DashboardKey.load(url);
+      if (_isPrivate(url, key)) return;
       final uri = Uri.parse(url);
       final body = jsonEncode({
         "deviceStr": deviceStr,
@@ -87,7 +98,10 @@ class DataDistributionService {
           final response = await http
               .post(
                 uri,
-                headers: {"Content-Type": "application/json"},
+                headers: {
+                  "Content-Type": "application/json",
+                  ...DashboardKey.headers(key),
+                },
                 body: body,
               )
               .timeout(const Duration(seconds: 5));
@@ -123,6 +137,48 @@ class DataDistributionService {
     }
   }
 
+  /// Changes who won, and how, in a match the dashboard already has. It finds
+  /// the match by [startedAt] (the event's timestamp) and its punches.
+  Future<DashboardUpdate> updateResult({
+    required int startedAt,
+    required int blue,
+    required int red,
+    required MatchResult result,
+  }) async {
+    try {
+      final settings = await _dbHelper.fetchSettings();
+      final url =
+          settings?['webServerUrl'] as String? ?? DeviceConfig.webServerUrl;
+      final key = await DashboardKey.load(url);
+      if (_isPrivate(url, key)) return DashboardUpdate.notUsed;
+      final response = await http
+          .post(
+            Uri.parse(url).resolve('result'),
+            headers: {
+              "Content-Type": "application/json",
+              ...DashboardKey.headers(key),
+            },
+            body: jsonEncode({
+              "startedAt": startedAt,
+              "blue": blue,
+              "red": red,
+              "winner": result.winner,
+              "winMethod": result.method?.code,
+            }),
+          )
+          .timeout(const Duration(seconds: 5));
+      return switch (response.statusCode) {
+        200 => DashboardUpdate.updated,
+        401 => DashboardUpdate.wrongKey,
+        404 => DashboardUpdate.notFound,
+        _ => DashboardUpdate.noAnswer,
+      };
+    } catch (e) {
+      debugPrint("❌ 🌐 Error changing the result on the Web Server: $e");
+      return DashboardUpdate.noAnswer;
+    }
+  }
+
   /// Sends a request to the Web Server to clear/reset the dashboard data.
   Future<void> resetServerData() async {
     try {
@@ -130,6 +186,8 @@ class DataDistributionService {
       final settings = await _dbHelper.fetchSettings();
       final url =
           settings?['webServerUrl'] as String? ?? DeviceConfig.webServerUrl;
+      final key = await DashboardKey.load(url);
+      if (_isPrivate(url, key)) return;
       final baseUri = Uri.parse(url);
       final uri = baseUri.replace(
         queryParameters: {...baseUri.queryParameters, 'action': 'clear'},
@@ -137,7 +195,9 @@ class DataDistributionService {
 
       debugPrint("🧹 Requesting Web Server Reset: $uri");
       // Same 5 s limit as sendToWebServer: the match start waits for this.
-      final response = await http.get(uri).timeout(const Duration(seconds: 5));
+      final response = await http
+          .get(uri, headers: DashboardKey.headers(key))
+          .timeout(const Duration(seconds: 5));
 
       if (response.statusCode == 200) {
         debugPrint("✅ 🧹 Web Server data cleared successfully.");

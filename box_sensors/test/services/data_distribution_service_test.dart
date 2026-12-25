@@ -2,13 +2,16 @@
 // whether the punch may still have reached the server (no reply in time) or
 // surely did not (connection refused / server error).
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:box_sensors/models/match_result.dart';
 import 'package:box_sensors/services/data_distribution_service.dart';
 import 'package:box_sensors/services/database_helper.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Only the web server address; no real database.
 class _FakeDb implements DatabaseHelper {
@@ -23,6 +26,8 @@ class _FakeDb implements DatabaseHelper {
 
 void main() {
   late List<String> log;
+
+  setUp(() => SharedPreferences.setMockInitialValues({}));
 
   /// Sends one punch with [client] and lets the fake clock run past all
   /// 3 tries (3 × 5 s timeout + 1 s + 2 s waits).
@@ -108,5 +113,61 @@ void main() {
     );
     expect(log.where((l) => l.contains('Gave up')), isEmpty);
     expect(log.last, contains('Data sent to Web Server successfully'));
+  });
+
+  group('Change result', () {
+    Future<DashboardUpdate> change(http.Client client) => http.runWithClient(
+      () => DataDistributionService(_FakeDb()).updateResult(
+        startedAt: 1797703864000,
+        blue: 250,
+        red: 249,
+        result: const MatchResult('RedBoxer', WinMethod.disqualification),
+      ),
+      () => client,
+    );
+
+    test('sends the match, the new result and the key', () async {
+      SharedPreferences.setMockInitialValues({
+        'dashboardKey:https://dashboard.test/api/data': 'test-key',
+      });
+      late http.Request sent;
+      final update = await change(
+        MockClient((request) async {
+          sent = request;
+          return http.Response('{"success":true}', 200);
+        }),
+      );
+      expect(update, DashboardUpdate.updated);
+      expect(sent.method, 'POST');
+      expect('${sent.url}', 'https://dashboard.test/api/result');
+      expect(sent.headers['X-Dashboard-Key'], 'test-key');
+      expect(jsonDecode(sent.body), {
+        'startedAt': 1797703864000,
+        'blue': 250,
+        'red': 249,
+        'winner': 'RedBoxer',
+        'winMethod': 'DSQ',
+      });
+    });
+
+    for (final (status, update) in [
+      (401, DashboardUpdate.wrongKey),
+      (404, DashboardUpdate.notFound),
+      (500, DashboardUpdate.noAnswer),
+    ]) {
+      test('answer $status: ${update.name}', () async {
+        expect(
+          await change(MockClient((_) async => http.Response('', status))),
+          update,
+        );
+      });
+    }
+
+    test('no internet: no answer', () async {
+      expect(
+        await change(MockClient((_) async => throw http.ClientException('x'))),
+        DashboardUpdate.noAnswer,
+      );
+    });
   });
 }

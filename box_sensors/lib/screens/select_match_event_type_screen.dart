@@ -1,6 +1,7 @@
 // lib/screens/select_match_event_type_screen.dart
 import 'package:material_ui/material_ui.dart';
 import 'package:box_sensors/services/riverpod_imports.dart';
+import 'package:box_sensors/services/data_distribution_service.dart';
 import 'package:box_sensors/services/database_helper.dart';
 import 'package:box_sensors/services/providers.dart';
 import 'package:box_sensors/models/match_result.dart';
@@ -23,12 +24,35 @@ class _MatchEventTypesScreenState
   late final DatabaseHelper dbHelper;
   late Future<List<Map<String, dynamic>>> _futureEvents;
 
+  /// The "No answer" message, open until Retry, the X or leaving this screen.
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _noAnswer;
+  late ScaffoldMessengerState _messenger;
+
   @override
   void initState() {
     super.initState();
     dbHelper = ref.read(databaseHelperProvider);
     _futureEvents = _fetchEvents();
   }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _messenger = ScaffoldMessenger.of(context);
+    // Off when another tab or screen covers this one.
+    if (!TickerMode.valuesOf(context).enabled) _closeNoAnswer();
+  }
+
+  @override
+  void dispose() {
+    _closeNoAnswer();
+    super.dispose();
+  }
+
+  /// The message belongs to this screen: on others it would hide their own.
+  void _closeNoAnswer() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (_messenger.mounted) _noAnswer?.close();
+  });
 
   Future<List<Map<String, dynamic>>> _fetchEvents() async {
     try {
@@ -79,6 +103,58 @@ class _MatchEventTypesScreenState
     _safeSetState(() {
       event['winner'] = result.winner;
       event['winMethod'] = result.method?.code;
+    });
+    if (mounted) await _updateDashboard(event, ScaffoldMessenger.of(context));
+  }
+
+  /// Sends the saved result of [event] to the dashboard and tells how it went.
+  Future<void> _updateDashboard(
+    Map<String, dynamic> event,
+    ScaffoldMessengerState messenger,
+  ) async {
+    final counts = event['punchCounts'] as Map<String, int>;
+    final update = await DataDistributionService(dbHelper).updateResult(
+      startedAt: event['timestamp'] as int,
+      blue: counts[DeviceConfig.blueBoxer] ?? 0,
+      red: counts[DeviceConfig.redBoxer] ?? 0,
+      result: MatchResult.fromEvent(event),
+    );
+    if (!messenger.mounted) return;
+    final noAnswer = update == DashboardUpdate.noAnswer;
+    final stays =
+        noAnswer && mounted && TickerMode.valuesOf(context).enabled;
+    messenger.hideCurrentSnackBar();
+    final message = messenger.showSnackBar(
+      SnackBar(
+        content: Text(switch (update) {
+          DashboardUpdate.updated =>
+            'Result changed.\nThe dashboard is updated too.',
+          DashboardUpdate.notFound =>
+            'Result changed on this phone.\nThis match is not on the dashboard.',
+          DashboardUpdate.wrongKey =>
+            'Result changed on this phone.\nWrong dashboard key.',
+          DashboardUpdate.noAnswer =>
+            'Result changed on this phone.\nNo answer from the dashboard.',
+          DashboardUpdate.notUsed => 'Result changed.',
+        }),
+        duration: Duration(seconds: noAnswer ? 10 : 4),
+        persist: stays,
+        showCloseIcon: stays,
+        // Retry and the X stay beside the text, on two lines.
+        actionOverflowThreshold: 1,
+        padding: stays ? const EdgeInsets.fromLTRB(16, 14, 0, 14) : null,
+        action: noAnswer
+            ? SnackBarAction(
+                label: 'Retry',
+                onPressed: () => _updateDashboard(event, messenger),
+              )
+            : null,
+      ),
+    );
+    if (!stays) return;
+    _noAnswer = message;
+    message.closed.then((_) {
+      if (_noAnswer == message) _noAnswer = null;
     });
   }
 

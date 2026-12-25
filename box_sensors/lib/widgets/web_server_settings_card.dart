@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:gap/gap.dart';
 import 'package:box_sensors/widgets/custom_text_form_field.dart';
+import 'package:box_sensors/services/dashboard_key.dart';
 import 'package:box_sensors/services/database_helper.dart';
 
 class WebServerSettingsCard extends StatefulWidget {
@@ -77,6 +78,9 @@ class _WebServerSettingsCardState extends State<WebServerSettingsCard> {
   }
 
   Future<void> _addOrEdit(Map<String, dynamic>? server) async {
+    final oldUrl = server?['url'] as String?;
+    final oldKey = oldUrl == null ? '' : await DashboardKey.load(oldUrl);
+    if (!mounted) return;
     final result = await showDialog<Map<String, String>>(
       context: context,
       builder: (_) => _WebServerDialog(
@@ -85,6 +89,7 @@ class _WebServerSettingsCardState extends State<WebServerSettingsCard> {
         url:
             server?['url'] as String? ??
             widget.webServerUrlController.text.trim(),
+        dashboardKey: oldKey,
         otherUrls: {
           for (final s in _servers)
             if (s['id'] != server?['id']) s['url'] as String,
@@ -103,6 +108,10 @@ class _WebServerSettingsCardState extends State<WebServerSettingsCard> {
         _showSnackBar('This URL is already in the list.');
         return;
       }
+      final url = result['url']!;
+      final key = result['key']!;
+      if (oldUrl != null && oldUrl != url) await DashboardKey.save(oldUrl, '');
+      await DashboardKey.save(url, key);
       // Editing the server in use: the app follows the new URL.
       if (server != null && server['url'] != result['url']) {
         final settings = await widget.dbHelper.fetchSettings();
@@ -112,7 +121,18 @@ class _WebServerSettingsCardState extends State<WebServerSettingsCard> {
         }
       }
       await _loadServers();
-      _showSnackBar(server == null ? 'Server added.' : 'Server updated.');
+      if (key.isEmpty) {
+        _showSnackBar(server == null ? 'Server added.' : 'Server updated.');
+        return;
+      }
+      _showSnackBar(switch (await DashboardKey.check(url, key)) {
+        DashboardKeyCheck.correct => 'Dashboard key is correct.',
+        DashboardKeyCheck.wrong => 'Wrong dashboard key.',
+        DashboardKeyCheck.notNeeded =>
+          'Key saved. This server does not ask for a key.',
+        DashboardKeyCheck.noAnswer =>
+          'Key saved, but the server did not answer.',
+      });
     } catch (e) {
       debugPrint('Error saving server: $e');
       _showSnackBar('Failed to save server.');
@@ -145,6 +165,11 @@ class _WebServerSettingsCardState extends State<WebServerSettingsCard> {
     setState(() => _busy = true);
     try {
       await widget.dbHelper.deleteWebServer(server['id'] as int);
+      // The address in use does not change, so its key stays too.
+      final settings = await widget.dbHelper.fetchSettings();
+      if (settings?['webServerUrl'] != server['url']) {
+        await DashboardKey.save(server['url'] as String, '');
+      }
       await _loadServers();
       _showSnackBar('Server removed from the list.');
     } catch (e) {
@@ -291,18 +316,20 @@ class _WebServerSettingsCardState extends State<WebServerSettingsCard> {
   }
 }
 
-/// Name + URL form for a saved server. Owns its controllers, so they are
+/// Name + URL + key form for a saved server. Owns its controllers, so they are
 /// disposed only after the dialog has fully closed.
 class _WebServerDialog extends StatefulWidget {
   final String title;
   final String name;
   final String url;
+  final String dashboardKey;
   final Set<String> otherUrls; // URLs of the other saved servers
 
   const _WebServerDialog({
     required this.title,
     required this.name,
     required this.url,
+    required this.dashboardKey,
     required this.otherUrls,
   });
 
@@ -318,11 +345,16 @@ class _WebServerDialogState extends State<_WebServerDialog> {
   late final TextEditingController _url = TextEditingController(
     text: widget.url,
   );
+  late final TextEditingController _key = TextEditingController(
+    text: widget.dashboardKey,
+  );
+  bool _showKey = false;
 
   @override
   void dispose() {
     _name.dispose();
     _url.dispose();
+    _key.dispose();
     super.dispose();
   }
 
@@ -338,9 +370,16 @@ class _WebServerDialogState extends State<_WebServerDialog> {
     return null;
   }
 
+  /// The key travels in an HTTP header: Latin letters, digits and symbols only.
+  String? _validateKey(String? value) =>
+      RegExp(r'^[!-~]*$').hasMatch(value?.trim() ?? '')
+      ? null
+      : 'Only Latin letters, digits and symbols, no spaces';
+
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true, // Room for the fields above the keyboard.
       title: Text(widget.title),
       content: Form(
         key: _formKey,
@@ -361,6 +400,18 @@ class _WebServerDialogState extends State<_WebServerDialog> {
               autocorrect: false,
               validator: _validateUrl,
             ),
+            const Gap(16),
+            CustomTextFormField(
+              controller: _key,
+              label: 'Dashboard key (if you have one)',
+              keyboardType: TextInputType.visiblePassword,
+              autocorrect: false,
+              obscureText: !_showKey,
+              suffixIcon: _showKey ? Icons.visibility_off : Icons.visibility,
+              suffixIconTooltip: _showKey ? 'Hide key' : 'Show key',
+              onSuffixIconPressed: () => setState(() => _showKey = !_showKey),
+              validator: _validateKey,
+            ),
           ],
         ),
       ),
@@ -375,6 +426,7 @@ class _WebServerDialogState extends State<_WebServerDialog> {
             Navigator.pop(context, {
               'name': _name.text.trim(),
               'url': _url.text.trim(),
+              'key': _key.text.trim(),
             });
           },
           child: const Text('Save'),

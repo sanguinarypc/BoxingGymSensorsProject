@@ -1,5 +1,7 @@
 // End Match (25/12/2026): Pause first, then who won and how; walkover before
 // the start; a saved result can be changed later in Game Events.
+import 'dart:convert';
+
 import 'package:box_sensors/models/match_result.dart';
 import 'package:box_sensors/models/sensor_data.dart';
 import 'package:box_sensors/screens/select_match_event_type_screen.dart';
@@ -9,9 +11,12 @@ import 'package:box_sensors/services/database_helper.dart';
 import 'package:box_sensors/services/providers.dart';
 import 'package:box_sensors/services/riverpod_imports.dart';
 import 'package:box_sensors/state/timer_state.dart';
+import 'package:box_sensors/utils/device_config.dart';
 import 'package:box_sensors/widgets/round_controls_card.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -388,6 +393,129 @@ void main() {
     await tap(tester, 'RedBoxer');
     await tap(tester, 'Cancel');
     expect(db.events.single['winner'], 'BlueBoxer');
+  });
+
+  testWidgets('Change result: goes to the dashboard, Retry after no answer', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'dashboardKey:${DeviceConfig.webServerUrl}': 'test-key',
+    });
+    final sent = <Map<String, dynamic>>[];
+    final client = MockClient((request) async {
+      sent.add(jsonDecode(request.body) as Map<String, dynamic>);
+      if (sent.length == 1) throw http.ClientException('No internet');
+      return http.Response('{}', 200);
+    });
+    await http.runWithClient(() async {
+      await db.insertEvent(
+        matchId: 1,
+        result: const MatchResult('BlueBoxer', WinMethod.knockout),
+      );
+      await show(tester, const SelectMatchEventTypeScreen(match: match));
+      await tap(tester, 'Change result');
+      await tap(tester, 'RedBoxer');
+      await tap(tester, 'Disqualification');
+      expect(sent, isEmpty); // Not before the confirmation.
+      await tester.tap(find.widgetWithText(FilledButton, 'Change result'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('No answer from the dashboard.'), findsOne);
+      expect(db.events.single['winner'], 'RedBoxer'); // Saved all the same.
+      await tester.pump(const Duration(minutes: 5)); // It waits for the user.
+      await tester.pumpAndSettle();
+      expect(find.text('Retry'), findsOne);
+
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('The dashboard is updated too.'), findsOne);
+      expect(find.text('Retry'), findsNothing);
+      expect(sent, hasLength(2));
+      expect(sent.first, sent.last);
+      expect(sent.last, {
+        'startedAt': 0,
+        'blue': 36,
+        'red': 41,
+        'winner': 'RedBoxer',
+        'winMethod': 'DSQ',
+      });
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+      expect(find.byType(SnackBar), findsNothing);
+    }, () => client);
+  });
+
+  testWidgets('Change result: the Retry message closes with X or on leaving', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'dashboardKey:${DeviceConfig.webServerUrl}': 'test-key',
+    });
+    final client = MockClient(
+      (_) async => throw http.ClientException('No internet'),
+    );
+    await http.runWithClient(() async {
+      await db.insertEvent(
+        matchId: 1,
+        result: const MatchResult('BlueBoxer', WinMethod.knockout),
+      );
+      await show(tester, const SelectMatchEventTypeScreen(match: match));
+      Future<void> change() async {
+        await tap(tester, 'Change result');
+        await tap(tester, 'RedBoxer');
+        await tap(tester, 'Knockout');
+        await tester.tap(find.widgetWithText(FilledButton, 'Change result'));
+        await tester.pumpAndSettle();
+        expect(find.text('Retry'), findsOne);
+      }
+
+      await change();
+      await tester.tap(find.text('Retry')); // Still no internet: it stays.
+      await tester.pumpAndSettle();
+      expect(find.text('Retry'), findsOne);
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pumpAndSettle();
+      expect(find.text('Retry'), findsNothing);
+
+      await change();
+      var navigator = tester.state<NavigatorState>(
+        find.byType(Navigator).last,
+      );
+      navigator.push(
+        MaterialPageRoute<void>(builder: (_) => const Scaffold()),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Retry'), findsNothing);
+      navigator.pop();
+      await tester.pumpAndSettle();
+
+      await change(); // The whole app closes with the message open.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+      await show(tester, const SelectMatchEventTypeScreen(match: match));
+
+      await change();
+      navigator = tester.state<NavigatorState>(find.byType(Navigator).last);
+      navigator.pushReplacement(
+        MaterialPageRoute<void>(builder: (_) => const Scaffold()),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Retry'), findsNothing);
+    }, () => client);
+  });
+
+  testWidgets('Change result: without a key the dashboard is not mentioned', (
+    tester,
+  ) async {
+    await db.insertEvent(
+      matchId: 1,
+      result: const MatchResult('BlueBoxer', WinMethod.knockout),
+    );
+    await show(tester, const SelectMatchEventTypeScreen(match: match));
+    await tap(tester, 'Change result');
+    await tap(tester, 'RedBoxer');
+    await tap(tester, 'Knockout');
+    await tester.tap(find.widgetWithText(FilledButton, 'Change result'));
+    await tester.pumpAndSettle();
+    expect(find.text('Result changed.'), findsOne);
   });
 
   testWidgets('A game saved before the method was kept looks as before', (

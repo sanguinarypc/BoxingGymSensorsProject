@@ -4,7 +4,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#020617">
     <title>Box Sensors Live Dashboard</title>
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon.png">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
@@ -34,756 +37,502 @@
             animation: fade-in-down 0.5s ease-out forwards;
         }
 
-        /* THEME ENGINE */
+        /* Scrollbars: grey that shows on every theme, over the page's own colour. */
+        html {
+            scrollbar-color: #64748b transparent;
+        }
+
+        /* THEMES: made by one rule. Text is readable on every surface (WCAG 2.2 AA),
+           the blue corner is always blue and the red corner always red. */
         :root {
-            --bg: #020617;
-            /* Slate 950 */
-            --surface: #0f172a;
-            /* Slate 900 */
-            --surface2: #1e293b;
-            /* Slate 800 */
-            --border: #334155;
-            /* Slate 700 */
-            --text-main: #ffffff;
-            --text-muted: #94a3b8;
-            --primary: #60a5fa;
-            /* Blue 400 */
-            --accent: #a855f7;
-            /* Purple 500 */
-            --font-main: ui-sans-serif, system-ui, -apple-system, sans-serif;
-            --glass-bg: rgba(15, 23, 42, 0.8);
+            --bg: #020617; --surface: #0f172a; --surface2: #1e293b; --border: #334155;
+            --text-main: #f1f5f9; --text-muted: #94a3b8; --primary: #60a5fa; --accent: #a855f7;
+            --on-primary: #000000; --blue: #60a5fa; --red: #f87171; --ok: #34d399;
+            color-scheme: dark;
         }
 
-        /* CYBERPUNK NEON */
         body.theme-cyberpunk {
-            --bg: #000000;
-            --surface: #050510;
-            --surface2: #0a0a20;
-            --border: #00f3ff;
-            --text-main: #ffffff;
-            --text-muted: #94a3b8;
-            --primary: #00f3ff;
-            --accent: #ff00ff;
-            --font-main: 'Courier New', monospace;
+            --bg: #01040c; --surface: #0a1628; --surface2: #12233c; --border: #146c86;
+            --text-main: #e6effc; --text-muted: #a6b2c5; --primary: #00f3ff; --accent: #f8ee60;
+            --on-primary: #000000; --blue: #60a2ff; --red: #fd736f; --ok: #3ad198;
+            color-scheme: dark;
         }
 
-        body.theme-cyberpunk .bg-gradient-to-r {
-            background-image: linear-gradient(to right, #00f3ff, #ff00ff) !important;
-            text-shadow: 0 0 10px rgba(0, 243, 255, 0.5);
-        }
-
-        body.theme-cyberpunk button {
-            border-color: var(--primary) !important;
-            color: var(--primary) !important;
-            border-radius: 0px !important;
-        }
-
-        /* EMERALD DARK */
         body.theme-emerald {
-            --bg: #022c22;
-            --surface: #064e3b;
-            --surface2: #065f46;
-            --border: #047857;
-            --text-main: #ecfccb;
-            --text-muted: #a7f3d0;
-            --primary: #fbbf24;
-            --accent: #10b981;
-            --font-main: 'Georgia', serif;
+            --bg: #01251c; --surface: #003325; --surface2: #034332; --border: #22614a;
+            --text-main: #ebf6d5; --text-muted: #b3bf99; --primary: #fabf2f; --accent: #15bb83;
+            --on-primary: #000000; --blue: #91befe; --red: #ff9d97; --ok: #41d69d;
+            color-scheme: dark;
         }
 
-        body.theme-emerald .bg-gradient-to-r {
-            background-image: linear-gradient(to right, #fbbf24, #d97706) !important;
-        }
-
-        /* SAAS LIGHT */
         body.theme-saas {
-            --bg: #f8fafc;
-            --surface: #ffffff;
-            --surface2: #eff6ff;
-            --border: #e2e8f0;
-            --text-main: #0f172a;
-            --text-muted: #64748b;
-            --primary: #2563eb;
-            --accent: #475569;
-            --font-main: 'Inter', sans-serif;
+            --bg: #ffffff; --surface: #f5f6f9; --surface2: #e8ebf1; --border: #cbd2de;
+            --text-main: #1f2d4c; --text-muted: #4c5a76; --primary: #3766c7; --accent: #475569;
+            --on-primary: #ffffff; --blue: #0258b9; --red: #b50421; --ok: #016444;
+            color-scheme: light;
         }
 
-        body.theme-saas .bg-gradient-to-r {
-            background-image: linear-gradient(to right, #2563eb, #1e40af) !important;
-        }
-
-        /* DRACULA (Vibrant Dark) */
         body.theme-dracula {
-            --bg: #282a36;
-            --surface: #44475a;
-            --surface2: #6272a4;
-            --border: #6272a4;
-            --text-main: #f8f8f2;
-            --text-muted: #bfbfbf;
-            --primary: #ff79c6;
-            /* Pink */
-            --accent: #bd93f9;
-            /* Purple */
-            --font-main: 'Fira Code', monospace;
+            --bg: #21222f; --surface: #2e2f42; --surface2: #3b3d54; --border: #6272a4;
+            --text-main: #ebedfc; --text-muted: #bec1d6; --primary: #f883c5; --accent: #c096fc;
+            --on-primary: #000000; --blue: #a0c7fe; --red: #feb0ab; --ok: #4cdfa5;
+            color-scheme: dark;
         }
 
-        body.theme-dracula .bg-gradient-to-r {
-            background-image: linear-gradient(to right, #ff79c6, #bd93f9) !important;
-        }
-
-        /* MIDNIGHT BLUE (Professional) */
         body.theme-midnight {
-            --bg: #0f172a;
-            /* Slate 900 base but deeper */
-            --surface: #1e293b;
-            --surface2: #334155;
-            --border: #475569;
-            --text-main: #e2e8f0;
-            --text-muted: #94a3b8;
-            --primary: #38bdf8;
-            /* Sky 400 */
-            --accent: #818cf8;
-            /* Indigo 400 */
-            --font-main: 'Roboto', sans-serif;
+            --bg: #111b33; --surface: #1c2946; --surface2: #273657; --border: #3f5589;
+            --text-main: #e8effc; --text-muted: #adb6ca; --primary: #38bdf8; --accent: #8a96ff;
+            --on-primary: #000000; --blue: #88b9fe; --red: #fe9b95; --ok: #3ad198;
+            color-scheme: dark;
         }
 
-        body.theme-midnight .bg-gradient-to-r {
-            background-image: linear-gradient(to right, #38bdf8, #818cf8) !important;
-        }
-
-        /* COFFEE (Warm Dark) */
         body.theme-coffee {
-            --bg: #2e2622;
-            /* Dark Espresso */
-            --surface: #413630;
-            --surface2: #524741;
-            --border: #6d5e56;
-            --text-main: #e8dcc8;
-            /* Cream */
-            --text-muted: #b0a094;
-            --primary: #d4a373;
-            /* Latte */
-            --accent: #e5b083;
-            --font-main: 'Verdana', sans-serif;
+            --bg: #241710; --surface: #352318; --surface2: #453022; --border: #7a5a42;
+            --text-main: #faebe2; --text-muted: #c3afa2; --primary: #d4a373; --accent: #e6c9a8;
+            --on-primary: #000000; --blue: #80b5fe; --red: #fe9b95; --ok: #3ad198;
+            color-scheme: dark;
         }
 
-        body.theme-coffee .bg-gradient-to-r {
-            background-image: linear-gradient(to right, #d4a373, #faedcd) !important;
-        }
-
-        /* 20 NEW THEMES */
         body.theme-nordic {
-            --bg: #e5e9f0;
-            --surface: #eceff4;
-            --surface2: #d8dee9;
-            --border: #d8dee9;
-            --text-main: #2e3440;
-            --text-muted: #4c566a;
-            --primary: #5e81ac;
-            --accent: #88c0d0;
-            --font-main: 'Inter', sans-serif;
+            --bg: #eceff4; --surface: #ffffff; --surface2: #eceff4; --border: #c8d0dd;
+            --text-main: #1c2d4c; --text-muted: #4b5b77; --primary: #4c6e97; --accent: #3d7482;
+            --on-primary: #ffffff; --blue: #025bbe; --red: #ba0522; --ok: #016747;
+            color-scheme: light;
         }
 
         body.theme-oled {
-            --bg: #000000;
-            --surface: #0a0a0a;
-            --surface2: #1a1a1a;
-            --border: #333333;
-            --text-main: #ffffff;
-            --text-muted: #a0a0a0;
-            --primary: #ffffff;
-            --accent: #808080;
-            --font-main: 'Roboto', sans-serif;
+            --bg: #000000; --surface: #101010; --surface2: #1d1d1d; --border: #373737;
+            --text-main: #f0f0f0; --text-muted: #b0ab9d; --primary: #ffffff; --accent: #a0a0a0;
+            --on-primary: #000000; --blue: #60a2ff; --red: #fd736f; --ok: #3ad198;
+            color-scheme: dark;
         }
 
         body.theme-synthwave {
-            --bg: #2b213a;
-            --surface: #241b2f;
-            --surface2: #241b2f;
-            --border: #ff71ce;
-            --text-main: #fffb96;
-            --text-muted: #05ffa1;
-            --primary: #b967ff;
-            --accent: #01cdfe;
-            --font-main: 'Orbitron', monospace;
+            --bg: #1c0a29; --surface: #2f1638; --surface2: #402349; --border: #965b7d;
+            --text-main: #f4ebf7; --text-muted: #b9abbe; --primary: #ed74ac; --accent: #ffb347;
+            --on-primary: #000000; --blue: #72acfe; --red: #ff8a84; --ok: #3ad198;
+            color-scheme: dark;
         }
 
         body.theme-forest {
-            --bg: #0f231e;
-            --surface: #16362d;
-            --surface2: #1e493d;
-            --border: #2d6a58;
-            --text-main: #e8f5f1;
-            --text-muted: #8ab8ab;
-            --primary: #2ecc71;
-            --accent: #27ae60;
-            --font-main: 'Merriweather Sans', sans-serif;
+            --bg: #0e2213; --surface: #18361e; --surface2: #234729; --border: #4a7d50;
+            --text-main: #e6f2e7; --text-muted: #b4c7b6; --primary: #7ed67e; --accent: #c5dd9a;
+            --on-primary: #000000; --blue: #a2c8fe; --red: #ffaea8; --ok: #4cdfa5;
+            color-scheme: dark;
         }
 
         body.theme-solar {
-            --bg: #fdf6e3;
-            --surface: #eee8d5;
-            --surface2: #93a1a1;
-            --border: #b58900;
-            --text-main: #002b36;
-            --text-muted: #586e75;
-            --primary: #cb4b16;
-            --accent: #dc322f;
-            --font-main: 'Lato', sans-serif;
+            --bg: #f9f2c2; --surface: #fffdef; --surface2: #faf5d2; --border: #d1c893;
+            --text-main: #352e03; --text-muted: #615c3a; --primary: #a8410a; --accent: #7a6200;
+            --on-primary: #ffffff; --blue: #025bbe; --red: #ba0522; --ok: #046948;
+            color-scheme: light;
         }
 
         body.theme-ocean {
-            --bg: #001f3f;
-            --surface: #003366;
-            --surface2: #004080;
-            --border: #0074D9;
-            --text-main: #7FDBFF;
-            --text-muted: #39CCCC;
-            --primary: #0074D9;
-            --accent: #39CCCC;
-            --font-main: 'Montserrat', sans-serif;
+            --bg: #021f29; --surface: #06323f; --surface2: #0c4252; --border: #1f6a7d;
+            --text-main: #e1f2f8; --text-muted: #aac2cc; --primary: #35c9dc; --accent: #7be0c8;
+            --on-primary: #000000; --blue: #9bc4ff; --red: #fea6a0; --ok: #46daa0;
+            color-scheme: dark;
         }
 
         body.theme-royal {
-            --bg: #240046;
-            --surface: #3c096c;
-            --surface2: #5a189a;
-            --border: #7b2cbf;
-            --text-main: #e0aaff;
-            --text-muted: #c77dff;
-            --primary: #9d4edd;
-            --accent: #ff9e00;
-            --font-main: 'Playfair Display', serif;
+            --bg: #141435; --surface: #212146; --surface2: #2e2e59; --border: #5a568f;
+            --text-main: #ecedfc; --text-muted: #adafc4; --primary: #f0b93a; --accent: #b69cff;
+            --on-primary: #000000; --blue: #83b6fe; --red: #ff928c; --ok: #3ad198;
+            color-scheme: dark;
         }
 
         body.theme-industrial {
-            --bg: #2b2b2b;
-            --surface: #3c3f41;
-            --surface2: #4e5254;
-            --border: #ff9800;
-            --text-main: #dcdcdc;
-            --text-muted: #808080;
-            --primary: #ff9800;
-            --accent: #ff5722;
-            --font-main: 'Oswald', sans-serif;
+            --bg: #1e1e1e; --surface: #282b2c; --surface2: #35383a; --border: #714a23;
+            --text-main: #e8e8e8; --text-muted: #acb9c2; --primary: #f99b2d; --accent: #f97d5a;
+            --on-primary: #000000; --blue: #8bbbff; --red: #ff9d97; --ok: #3dd39a;
+            color-scheme: dark;
         }
 
         body.theme-terminal {
-            --bg: #0d0208;
-            --surface: #001a00;
-            --surface2: #003300;
-            --border: #00ff00;
-            --text-main: #00ff00;
-            --text-muted: #008f11;
-            --primary: #00ff41;
-            --accent: #39ff14;
-            --font-main: 'VT323', monospace;
+            --bg: #0d1510; --surface: #17241b; --surface2: #213328; --border: #3f6349;
+            --text-main: #e4f3e9; --text-muted: #a2b7aa; --primary: #94fa9b; --accent: #b8f0a0;
+            --on-primary: #000000; --blue: #77afff; --red: #ff847f; --ok: #3ad198;
+            color-scheme: dark;
         }
 
         body.theme-sakura {
-            --bg: #fff0f5;
-            --surface: #ffe4e1;
-            --surface2: #ffb7b2;
-            --border: #ff69b4;
-            --text-main: #8b0000;
-            --text-muted: #db7093;
-            --primary: #ff1493;
-            --accent: #ff69b4;
-            --font-main: 'Nunito', sans-serif;
+            --bg: #ffd6e4; --surface: #fff7fa; --surface2: #ffe6ee; --border: #e8afc2;
+            --text-main: #45202f; --text-muted: #6e4b57; --primary: #ae3767; --accent: #ac3a59;
+            --on-primary: #ffffff; --blue: #0051ac; --red: #ab031e; --ok: #055d40;
+            color-scheme: light;
         }
 
         body.theme-sunset {
-            --bg: #2d1b2e;
-            --surface: #4d2b45;
-            --surface2: #873e5d;
-            --border: #b05466;
-            --text-main: #ffccbc;
-            --text-muted: #f48fb1;
-            --primary: #ffab91;
-            --accent: #ff6f00;
-            --font-main: 'Poppins', sans-serif;
+            --bg: #281729; --surface: #3d1d36; --surface2: #4d2a45; --border: #77414b;
+            --text-main: #fee1d7; --text-muted: #d6ab9d; --primary: #ffab91; --accent: #f17e40;
+            --on-primary: #000000; --blue: #83b6fe; --red: #ff9d97; --ok: #3ad198;
+            color-scheme: dark;
         }
 
         body.theme-glacier {
-            --bg: #f0f8ff;
-            --surface: #e6f2ff;
-            --surface2: #ccebff;
-            --border: #99d6ff;
-            --text-main: #004d99;
-            --text-muted: #66b2ff;
-            --primary: #0080ff;
-            --accent: #00bfff;
-            --font-main: 'Open Sans', sans-serif;
+            --bg: #d6e3ff; --surface: #f6f9ff; --surface2: #dee9ff; --border: #abc4ee;
+            --text-main: #1e2d4c; --text-muted: #485571; --primary: #1363be; --accent: #016c91;
+            --on-primary: #ffffff; --blue: #0054b2; --red: #aa011d; --ok: #025f41;
+            color-scheme: light;
         }
 
         body.theme-volcano {
-            --bg: #1a0f0f;
-            --surface: #2d1a1a;
-            --surface2: #402626;
-            --border: #800000;
-            --text-main: #ffcccc;
-            --text-muted: #ff6666;
-            --primary: #ff3333;
-            --accent: #ff9900;
-            --font-main: 'Russo One', sans-serif;
+            --bg: #1a0f0f; --surface: #2b1818; --surface2: #392524; --border: #68352e;
+            --text-main: #ffdfdf; --text-muted: #bda4a3; --primary: #e8695f; --accent: #fa9c2d;
+            --on-primary: #000000; --blue: #66a6fe; --red: #fe7f7a; --ok: #3ad198;
+            color-scheme: dark;
         }
 
         body.theme-lavender {
-            --bg: #f3e5f5;
-            --surface: #e1bee7;
-            --surface2: #ce93d8;
-            --border: #ba68c8;
-            --text-main: #4a148c;
-            --text-muted: #7b1fa2;
-            --primary: #9c27b0;
-            --accent: #ab47bc;
-            --font-main: 'Quicksand', sans-serif;
+            --bg: #e4dafa; --surface: #faf7ff; --surface2: #ece4fc; --border: #beb0e0;
+            --text-main: #332647; --text-muted: #594e6d; --primary: #603fa7; --accent: #90419e;
+            --on-primary: #ffffff; --blue: #0152ac; --red: #a8021d; --ok: #025c3f;
+            color-scheme: light;
         }
 
         body.theme-cappuccino {
-            --bg: #faf0e6;
-            --surface: #f5deb3;
-            --surface2: #eecfa1;
-            --border: #deb887;
-            --text-main: #8b4513;
-            --text-muted: #cd853f;
-            --primary: #d2691e;
-            --accent: #daa520;
-            --font-main: 'Lora', serif;
+            --bg: #d2bfa9; --surface: #f6eee4; --surface2: #e4d6c5; --border: #b0957a;
+            --text-main: #402804; --text-muted: #513c21; --primary: #6f3f17; --accent: #7d4002;
+            --on-primary: #ffffff; --blue: #003e87; --red: #830014; --ok: #014830;
+            color-scheme: light;
         }
 
         body.theme-monochrome {
-            --bg: #1c1c1c;
-            --surface: #2e2e2e;
-            --surface2: #3e3e3e;
-            --border: #5e5e5e;
-            --text-main: #e0e0e0;
-            --text-muted: #9e9e9e;
-            --primary: #bdbdbd;
-            --accent: #757575;
-            --font-main: 'IBM Plex Mono', monospace;
+            --bg: #171f29; --surface: #202b37; --surface2: #2d3946; --border: #465666;
+            --text-main: #e8eef4; --text-muted: #abb9c8; --primary: #a9bfd4; --accent: #88a3bf;
+            --on-primary: #000000; --blue: #8bbbff; --red: #ff9d97; --ok: #3dd39a;
+            color-scheme: dark;
         }
 
         body.theme-toxic {
-            --bg: #121212;
-            --surface: #1f1f1f;
-            --surface2: #2c2c2c;
-            --border: #ccff00;
-            --text-main: #ccff00;
-            --text-muted: #99cc00;
-            --primary: #66ff33;
-            --accent: #ccff00;
-            --font-main: 'Creepster', cursive;
+            --bg: #131e00; --surface: #203005; --surface2: #2e4113; --border: #7a9458;
+            --text-main: #eaf1e3; --text-muted: #b4bfaa; --primary: #d0fa7c; --accent: #95e175;
+            --on-primary: #000000; --blue: #98c2fe; --red: #ffa8a2; --ok: #44d89f;
+            color-scheme: dark;
         }
 
         body.theme-azure {
-            --bg: #e0f7fa;
-            --surface: #b2ebf2;
-            --surface2: #80deea;
-            --border: #4dd0e1;
-            --text-main: #006064;
-            --text-muted: #0097a7;
-            --primary: #00bcd4;
-            --accent: #26c6da;
-            --font-main: 'Ubuntu', sans-serif;
+            --bg: #b9e7f5; --surface: #eefaff; --surface2: #d2f0f9; --border: #88c8db;
+            --text-main: #003440; --text-muted: #305965; --primary: #00699c; --accent: #056d7b;
+            --on-primary: #ffffff; --blue: #0051ac; --red: #a6031d; --ok: #025c3f;
+            color-scheme: light;
         }
 
         body.theme-obsidian {
-            --bg: #0b0c10;
-            --surface: #1f2833;
-            --surface2: #c5c6c7;
-            --border: #45a29e;
-            --text-main: #66fcf1;
-            --text-muted: #45a29e;
-            --primary: #66fcf1;
-            --accent: #45a29e;
-            --font-main: 'Titillium Web', sans-serif;
+            --bg: #0a0c10; --surface: #0f1822; --surface2: #1b2530; --border: #044846;
+            --text-main: #c7f2ee; --text-muted: #9ab0ae; --primary: #66fcf1; --accent: #45a29e;
+            --on-primary: #000000; --blue: #60a2ff; --red: #fd736f; --ok: #3ad198;
+            color-scheme: dark;
         }
 
         body.theme-neoncity {
-            --bg: #050505;
-            --surface: #101010;
-            --surface2: #1a1a1a;
-            --border: #00ffea;
-            --text-main: #ff00ff;
-            --text-muted: #00ffea;
-            --primary: #ff00ff;
-            --accent: #00ffea;
-            --font-main: 'Audiowide', cursive;
+            --bg: #050505; --surface: #0e0e13; --surface2: #1a1a21; --border: #4c9d82;
+            --text-main: #ededfc; --text-muted: #afafc4; --primary: #e383da; --accent: #66fab6;
+            --on-primary: #000000; --blue: #60a2ff; --red: #fd736f; --ok: #3ad198;
+            color-scheme: dark;
         }
 
-        /* 23 NEW THEMES (Total 50) */
-
-        /* VAPORWAVE */
         body.theme-vaporwave {
-            --bg: #ff71ce;
-            --surface: #01cdfe;
-            --surface2: #05ffa1;
-            --border: #b967ff;
-            --text-main: #fffb96;
-            --text-muted: #fffb96;
-            --primary: #b967ff;
-            --accent: #01cdfe;
-            --font-main: 'Vibur', cursive;
+            --bg: #231b3c; --surface: #31274e; --surface2: #3f345f; --border: #3792a7;
+            --text-main: #efecfb; --text-muted: #bdb9ce; --primary: #f181c8; --accent: #01cdfe;
+            --on-primary: #000000; --blue: #93bffe; --red: #ffa8a2; --ok: #44d89f;
+            color-scheme: dark;
         }
 
-        /* HIGH CONTRAST */
         body.theme-high-contrast {
-            --bg: #ffffff;
-            --surface: #000000;
-            --surface2: #000000;
-            --border: #000000;
-            --text-main: #ffff00;
-            --text-muted: #ffffff;
-            --primary: #ffff00;
-            --accent: #ffff00;
-            --font-main: 'Verdana', sans-serif;
+            --bg: #000000; --surface: #000000; --surface2: #1a1a1a; --border: #ffffff;
+            --text-main: #ffffff; --text-muted: #ffffff; --primary: #ffff0a; --accent: #ffff0a;
+            --on-primary: #000000; --blue: #60a2ff; --red: #fd736f; --ok: #3ad198;
+            color-scheme: dark;
         }
 
-        /* MATRIX */
         body.theme-matrix {
-            --bg: #000000;
-            --surface: #001f00;
-            --surface2: #003300;
-            --border: #00ff00;
-            --text-main: #00ff00;
-            --text-muted: #00cc00;
-            --primary: #00ff00;
-            --accent: #00aa00;
-            --font-main: 'VT323', monospace;
+            --bg: #000000; --surface: #001600; --surface2: #022502; --border: #1d401a;
+            --text-main: #bceeb7; --text-muted: #73c16d; --primary: #91ed8a; --accent: #48a343;
+            --on-primary: #000000; --blue: #60a2ff; --red: #fd736f; --ok: #3ad198;
+            color-scheme: dark;
         }
 
-        /* LUXURY GOLD */
         body.theme-luxury {
-            --bg: #000000;
-            --surface: #1a1a1a;
-            --surface2: #2e2e2e;
-            --border: #d4af37;
-            --text-main: #d4af37;
-            --text-muted: #aa8c2c;
-            --primary: #ffd700;
-            --accent: #d4af37;
-            --font-main: 'Cinzel', serif;
+            --bg: #0b0904; --surface: #1b1607; --surface2: #2a230c; --border: #6e5a1c;
+            --text-main: #f3eee0; --text-muted: #b8b19c; --primary: #fad847; --accent: #e0b84a;
+            --on-primary: #000000; --blue: #60a2ff; --red: #fd736f; --ok: #3ad198;
+            color-scheme: dark;
         }
 
-        /* ROSE GOLD */
         body.theme-rosegold {
-            --bg: #fdf5f5;
-            --surface: #fadadd;
-            --surface2: #f4c2c2;
-            --border: #b76e79;
-            --text-main: #704241;
-            --text-muted: #a67b7a;
-            --primary: #b76e79;
-            --accent: #e6c2c2;
-            --font-main: 'Playfair Display', serif;
+            --bg: #f0d3d3; --surface: #fdf3f3; --surface2: #f6e1e1; --border: #d0a3a3;
+            --text-main: #472022; --text-muted: #6a4647; --primary: #96434f; --accent: #904f18;
+            --on-primary: #ffffff; --blue: #014da4; --red: #a0001b; --ok: #01593c;
+            color-scheme: light;
         }
 
-        /* STEAMPUNK */
         body.theme-steampunk {
-            --bg: #2b2b2b;
-            /* Soot */
-            --surface: #4e342e;
-            /* Leather */
-            --surface2: #3e2723;
-            --border: #bf360c;
-            /* Rust */
-            --text-main: #d7ccc8;
-            /* Old Paper */
-            --text-muted: #a1887f;
-            --primary: #ffab91;
-            /* Copper */
-            --accent: #ffccbc;
-            /* Brass */
-            --font-main: 'Rye', serif;
+            --bg: #1c1a0c; --surface: #2f2b14; --surface2: #403a1d; --border: #6e6330;
+            --text-main: #f2efe0; --text-muted: #c0bba5; --primary: #d9b04a; --accent: #d9935e;
+            --on-primary: #000000; --blue: #91befe; --red: #fea6a0; --ok: #41d69d;
+            color-scheme: dark;
         }
 
-        /* DEEP SPACE */
         body.theme-space {
-            --bg: #0b0d17;
-            --surface: #151932;
-            --surface2: #1e2246;
-            --border: #3f448c;
-            --text-main: #d0d6f9;
-            --text-muted: #8d95c6;
-            --primary: #a3b8fa;
-            --accent: #ff61ef;
-            --font-main: 'Exo 2', sans-serif;
+            --bg: #06050e; --surface: #14112c; --surface2: #201b44; --border: #4a457c;
+            --text-main: #ededfc; --text-muted: #afafc4; --primary: #a3b8fa; --accent: #ea96f7;
+            --on-primary: #000000; --blue: #60a2ff; --red: #fd736f; --ok: #3ad198;
+            color-scheme: dark;
         }
 
-        /* AURORA */
         body.theme-aurora {
-            --bg: #011627;
-            --surface: #0b253a;
-            --surface2: #143652;
-            --border: #2ec4b6;
-            --text-main: #e6f1ff;
-            --text-muted: #5bc0be;
-            --primary: #ff9f1c;
-            --accent: #2ec4b6;
-            --font-main: 'Quicksand', sans-serif;
+            --bg: #011627; --surface: #082236; --surface2: #143046; --border: #05544e;
+            --text-main: #e6f1ff; --text-muted: #91afca; --primary: #fca12e; --accent: #2ec4b6;
+            --on-primary: #000000; --blue: #72acfe; --red: #fe7f7a; --ok: #3ad198;
+            color-scheme: dark;
         }
 
-        /* MARS */
         body.theme-mars {
-            --bg: #3e1e14;
-            --surface: #5e2c1d;
-            --surface2: #7a3b26;
-            --border: #c85a35;
-            --text-main: #f9d8ce;
-            --text-muted: #e09f87;
-            --primary: #ff6f42;
-            --accent: #ff9878;
-            --font-main: 'Orbitron', sans-serif;
+            --bg: #35110a; --surface: #491e15; --surface2: #5a2921; --border: #8a4b3a;
+            --text-main: #fceae6; --text-muted: #c9b1ac; --primary: #fa7e5b; --accent: #ffa07a;
+            --on-primary: #000000; --blue: #86b8fe; --red: #ff9d97; --ok: #3dd39a;
+            color-scheme: dark;
         }
 
-        /* AQUAMARINE */
         body.theme-aquamarine {
-            --bg: #e0f2f1;
-            --surface: #b2dfdb;
-            --surface2: #80cbc4;
-            --border: #4db6ac;
-            --text-main: #004d40;
-            --text-muted: #00796b;
-            --primary: #009688;
-            --accent: #26a69a;
-            --font-main: 'Teko', sans-serif;
+            --bg: #b5ebe0; --surface: #eefcf8; --surface2: #cff3ea; --border: #87c9bb;
+            --text-main: #01362e; --text-muted: #315b52; --primary: #00705f; --accent: #066d7b;
+            --on-primary: #ffffff; --blue: #0051ac; --red: #a6031d; --ok: #025c3f;
+            color-scheme: light;
         }
 
-        /* GRAPHITE */
         body.theme-graphite {
-            --bg: #1f1f1f;
-            --surface: #2d2d2d;
-            --surface2: #3d3d3d;
-            --border: #555555;
-            --text-main: #e0e0e0;
-            --text-muted: #9e9e9e;
-            --primary: #aaaaaa;
-            --accent: #777777;
-            --font-main: 'Fira Sans', sans-serif;
+            --bg: #1e1e1e; --surface: #2a2a2a; --surface2: #383838; --border: #545454;
+            --text-main: #e8e8e8; --text-muted: #bcb7aa; --primary: #aaaaaa; --accent: #a1a1a1;
+            --on-primary: #000000; --blue: #8dbcff; --red: #fea39d; --ok: #3dd39a;
+            color-scheme: dark;
         }
 
-        /* BLUEPRINT */
         body.theme-blueprint {
-            --bg: #002b5e;
-            --surface: #004080;
-            --surface2: #0055aa;
-            --border: #ffffff;
-            --text-main: #ffffff;
-            --text-muted: #cccccc;
-            --primary: #00aaff;
-            --accent: #ffffff;
-            --font-main: 'Courier New', monospace;
+            --bg: #142645; --surface: #1d3255; --surface2: #243c63; --border: #779bd2;
+            --text-main: #e7effc; --text-muted: #b3bed1; --primary: #ffffff; --accent: #9fd4ff;
+            --on-primary: #000000; --blue: #9bc4ff; --red: #fea6a0; --ok: #46daa0;
+            color-scheme: dark;
         }
 
-        /* RETRO ARCADE */
         body.theme-arcade {
-            --bg: #1a1a2e;
-            --surface: #16213e;
-            --surface2: #0f3460;
-            --border: #e94560;
-            --text-main: #eaeaea;
-            --text-muted: #b2b2b2;
-            --primary: #e94560;
-            --accent: #533483;
-            --font-main: 'Press Start 2P', cursive;
+            --bg: #1a1a2e; --surface: #1c2745; --surface2: #283555; --border: #764044;
+            --text-main: #eaeaea; --text-muted: #a6b5da; --primary: #f97683; --accent: #ffd166;
+            --on-primary: #000000; --blue: #88b9fe; --red: #fe9892; --ok: #3ad198;
+            color-scheme: dark;
         }
 
-        /* MINTY FRESH */
         body.theme-minty {
-            --bg: #f5fffa;
-            --surface: #e0f7fa;
-            --surface2: #b2ebf2;
-            --border: #00ced1;
-            --text-main: #2f4f4f;
-            --text-muted: #66cdaa;
-            --primary: #20b2aa;
-            --accent: #00ced1;
-            --font-main: 'Nunito', sans-serif;
+            --bg: #d9f5d6; --surface: #f8fff6; --surface2: #e2f7df; --border: #add3aa;
+            --text-main: #1b3518; --text-muted: #4a6147; --primary: #1f7a2e; --accent: #077a59;
+            --on-primary: #ffffff; --blue: #025bbe; --red: #b50421; --ok: #046546;
+            color-scheme: light;
         }
 
-        /* VELVET */
         body.theme-velvet {
-            --bg: #2b0000;
-            --surface: #4a0404;
-            --surface2: #6d0a0a;
-            --border: #9b111e;
-            --text-main: #ffcccc;
-            --text-muted: #ff6666;
-            --primary: #ff0000;
-            --accent: #cc0000;
-            --font-main: 'Merriweather', serif;
+            --bg: #270402; --surface: #370d09; --surface2: #491914; --border: #683431;
+            --text-main: #ffdfdf; --text-muted: #cb9d9e; --primary: #e66858; --accent: #e76959;
+            --on-primary: #000000; --blue: #60a2ff; --red: #ff7873; --ok: #3ad198;
+            color-scheme: dark;
         }
 
-        /* CONCRETE */
         body.theme-concrete {
-            --bg: #2a2a2a;
-            --surface: #383838;
-            --surface2: #484848;
-            --border: #ff8c00;
-            /* Safety Orange */
-            --text-main: #dcdcdc;
-            --text-muted: #a9a9a9;
-            --primary: #ff8c00;
-            --accent: #ffa500;
-            --font-main: 'Archivo Black', sans-serif;
+            --bg: #272b26; --surface: #31362f; --surface2: #3a4038; --border: #5f7d57;
+            --text-main: #e8f2e5; --text-muted: #bdc3bb; --primary: #8fce6a; --accent: #6fc08a;
+            --on-primary: #000000; --blue: #a0c7fe; --red: #feb0ab; --ok: #4adda3;
+            color-scheme: dark;
         }
 
-        /* LEATHER */
         body.theme-leather {
-            --bg: #3e2723;
-            --surface: #4e342e;
-            --surface2: #5d4037;
-            --border: #8d6e63;
-            --text-main: #efebe9;
-            --text-muted: #d7ccc8;
-            --primary: #ff7043;
-            --accent: #ffab91;
-            --font-main: 'Bitter', serif;
+            --bg: #2a170a; --surface: #442712; --surface2: #573419; --border: #8a5a30;
+            --text-main: #faebe2; --text-muted: #cfbbad; --primary: #e8a45e; --accent: #e39554;
+            --on-primary: #000000; --blue: #96c1fe; --red: #ffaba5; --ok: #46daa0;
+            color-scheme: dark;
         }
 
-        /* ICEBERG */
         body.theme-iceberg {
-            --bg: #f0f4f8;
-            --surface: #d9e2ec;
-            --surface2: #bcccdc;
-            --border: #829ab1;
-            --text-main: #102a43;
-            --text-muted: #486581;
-            --primary: #334e68;
-            --accent: #627d98;
-            --font-main: 'Lato', sans-serif;
+            --bg: #cfd9e4; --surface: #edf2f7; --surface2: #dbe4ed; --border: #a3b5c7;
+            --text-main: #12304a; --text-muted: #385169; --primary: #334e68; --accent: #44617d;
+            --on-primary: #ffffff; --blue: #014da4; --red: #9c021b; --ok: #04573b;
+            color-scheme: light;
         }
 
-        /* DESERT */
         body.theme-desert {
-            --bg: #f7f1e3;
-            --surface: #d1ccc0;
-            --surface2: #aaa69d;
-            --border: #cc8e35;
-            --text-main: #2c2c54;
-            --text-muted: #474787;
-            --primary: #ffb142;
-            --accent: #ff5252;
-            --font-main: 'Josefin Sans', sans-serif;
+            --bg: #eadcae; --surface: #faf6e9; --surface2: #f1e7c6; --border: #c3b17f;
+            --text-main: #382d01; --text-muted: #5a5031; --primary: #805400; --accent: #9c3d1d;
+            --on-primary: #ffffff; --blue: #0150a9; --red: #a3021c; --ok: #045a3e;
+            color-scheme: light;
         }
 
-        /* TANGERINE */
         body.theme-tangerine {
-            --bg: #fff3e0;
-            --surface: #ffe0b2;
-            --surface2: #ffcc80;
-            --border: #ff9800;
-            --text-main: #e65100;
-            --text-muted: #ef6c00;
-            --primary: #fb8c00;
-            --accent: #f57c00;
-            --font-main: 'Ubuntu', sans-serif;
+            --bg: #fcdbb5; --surface: #fff5ea; --surface2: #ffe7cc; --border: #d7af88;
+            --text-main: #412805; --text-muted: #675036; --primary: #a63f00; --accent: #8f4b00;
+            --on-primary: #ffffff; --blue: #0051ac; --red: #ab031e; --ok: #055d40;
+            color-scheme: light;
         }
 
-        /* AMETHYST */
         body.theme-amethyst {
-            --bg: #1a0b2e;
-            --surface: #2d1b4e;
-            --surface2: #432c7a;
-            --border: #764ba2;
-            --text-main: #e0d0f5;
-            --text-muted: #bfaee3;
-            --primary: #9d50bb;
-            --accent: #6e48aa;
-            --font-main: 'Montserrat', sans-serif;
+            --bg: #1a0c2c; --surface: #23173c; --surface2: #31244e; --border: #523e6a;
+            --text-main: #eee2ff; --text-muted: #b3a3c7; --primary: #bd76da; --accent: #a37fe6;
+            --on-primary: #000000; --blue: #6ca9ff; --red: #fe7f7a; --ok: #3ad198;
+            color-scheme: dark;
         }
 
-        /* RUBY */
         body.theme-ruby {
-            --bg: #2a0a12;
-            --surface: #500f1c;
-            --surface2: #721c24;
-            --border: #a61e4d;
-            --text-main: #ffe3e3;
-            --text-muted: #ffc9c9;
-            --primary: #f03e3e;
-            --accent: #c92a2a;
-            --font-main: 'Crimson Text', serif;
+            --bg: #290719; --surface: #3d162a; --surface2: #4e2138; --border: #7e425f;
+            --text-main: #fae9f0; --text-muted: #c1aab4; --primary: #f678a4; --accent: #ff9ac2;
+            --on-primary: #000000; --blue: #72acfe; --red: #fe908a; --ok: #3ad198;
+            color-scheme: dark;
         }
 
-        /* SAPPHIRE */
         body.theme-sapphire {
-            --bg: #0a1128;
-            --surface: #1c2541;
-            --surface2: #3a506b;
-            --border: #5bc0be;
-            --text-main: #edf2f4;
-            --text-muted: #8d99ae;
-            --primary: #5bc0be;
-            --accent: #3a506b;
-            --font-main: 'Raleway', sans-serif;
+            --bg: #06102e; --surface: #101c3f; --surface2: #19274e; --border: #3f5489;
+            --text-main: #e8eefc; --text-muted: #a8b1c5; --primary: #5bc0be; --accent: #8fb4ff;
+            --on-primary: #000000; --blue: #66a6fe; --red: #ff7873; --ok: #3ad198;
+            color-scheme: dark;
         }
 
-        /* OVERRIDES */
+        /* One place that gives every part of the page its theme colour. */
         body {
             background-color: var(--bg) !important;
             color: var(--text-main) !important;
-            font-family: var(--font-main) !important;
-            transition: all 0.3s ease;
+            transition: background-color 0.3s ease, color 0.3s ease;
+            scrollbar-color: var(--text-muted) transparent;
         }
 
-        .bg-slate-950 {
-            background-color: var(--bg) !important;
+        .bg-slate-950, .bg-slate-950\/50, .bg-slate-950\/30 { background-color: var(--bg) !important; }
+        .bg-slate-900, .bg-slate-900\/80, .bg-slate-900\/50 { background-color: var(--surface) !important; }
+        .bg-slate-800, .bg-slate-700, .bg-slate-800\/50, .bg-slate-800\/30 { background-color: var(--surface2) !important; }
+        .bg-slate-500 { background-color: var(--text-muted) !important; }
+        .bg-blue-500 { background-color: var(--blue) !important; }
+        .bg-red-500 { background-color: var(--red) !important; }
+        .bg-green-500 { background-color: var(--ok) !important; }
+        .bg-purple-500 { background-color: var(--accent) !important; }
+        .bg-blue-600 { background-color: var(--primary) !important; }
+        .bg-blue-900\/10, .bg-blue-900\/30 { background-color: color-mix(in srgb, var(--blue) 12%, transparent) !important; }
+        .bg-red-900\/10, .bg-red-900\/20, .bg-red-900\/30, .bg-red-900\/40 { background-color: color-mix(in srgb, var(--red) 12%, transparent) !important; }
+
+        .text-white, .text-slate-200, .text-slate-300, #blueRound, #redRound { color: var(--text-main) !important; }
+        .text-slate-400, .text-slate-500, .text-slate-600 { color: var(--text-muted) !important; }
+        .text-blue-400, .text-blue-500, .text-blue-500\/50 { color: var(--blue) !important; }
+        .text-red-200, .text-red-400, .text-red-500, .text-red-500\/50 { color: var(--red) !important; }
+        .text-emerald-400, .text-green-500 { color: var(--ok) !important; }
+        .text-purple-400, .text-purple-500 { color: color-mix(in srgb, var(--accent) 60%, var(--text-main)) !important; }
+        .bg-blue-600.text-white { color: var(--on-primary) !important; }
+
+        .border-slate-500, .border-slate-600, .border-slate-700, .border-slate-800, .border-slate-800\/50, .divide-slate-800 > * { border-color: var(--border) !important; }
+        .border-blue-900\/50, .border-blue-800 { border-color: color-mix(in srgb, var(--blue) 45%, transparent) !important; }
+        .border-red-900\/50, .border-red-800 { border-color: color-mix(in srgb, var(--red) 45%, transparent) !important; }
+        .border-blue-500 { border-color: var(--blue) !important; }
+        .border-red-500 { border-color: var(--red) !important; }
+
+        header h1 { background-image: linear-gradient(to right, var(--primary), var(--accent)) !important; }
+
+        /* Hover only where there is a mouse: on a phone it would stay on after a tap. */
+        @media (hover: hover) and (pointer: fine) {
+            button.bg-slate-800:hover, button.bg-slate-700:hover, #historyList > [onclick]:hover, #tableBody tr:hover { background-color: color-mix(in srgb, var(--text-main) 12%, var(--surface2)) !important; }
+            button[class*="bg-red-900"]:hover { background-color: color-mix(in srgb, var(--red) 22%, transparent) !important; }
+            button.text-slate-500:hover { color: var(--text-main) !important; }
         }
 
-        .bg-slate-900 {
-            background-color: var(--surface) !important;
+        :is(button, select, input, [onclick]):focus-visible { outline: 3px solid var(--primary) !important; outline-offset: 2px; }
+        button, select { touch-action: manipulation; }
+
+        /* Nothing under 12px. */
+        .text-\[10px\] { font-size: 0.75rem !important; line-height: 1rem !important; }
+        #roundPopupList .w-14 { width: 4.25rem; }
+
+        #themeSelect { background-color: var(--surface2) !important; color: var(--text-main); border: 1px solid var(--text-muted) !important; min-height: 44px; }
+
+        /* Both corners side by side on every screen. */
+        #scoreCards { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+
+        /* The feed fills what is left of the window. */
+        #feedScroll { height: calc(100vh - 38.125rem); height: calc(100dvh - 38.125rem); min-height: 12.5rem; }
+
+        /* A window taller than the screen (phone on its side) scrolls instead of being cut. */
+        #winnerOverlay, #resetModal, #historyModal, #settingsModal { overflow-y: auto; align-items: safe center; padding-top: 8px; padding-bottom: 8px; }
+        #roundPopup { width: 25rem; max-height: min(20rem, 94vh); }
+        #winnerOverlay button { min-height: 44px; }
+
+        /* Titles and buttons stay on one line. */
+        header h1, header button, #roundHistory button * { white-space: nowrap; }
+        #roundHistory button .text-\[10px\] { letter-spacing: 0.02em; }
+        #roundHistory.gap-4 { gap: 0.625rem; }
+        @media (min-width: 768px) and (max-width: 1023px) {
+            header h1.text-3xl { font-size: 24px; line-height: 32px; }
+            header button { padding-left: 10px !important; padding-right: 10px !important; }
         }
 
-        .bg-slate-800 {
-            background-color: var(--surface2) !important;
+        /* Above Full HD everything grows smoothly with the window, up to 4K, 8K and TVs. */
+        @media (min-width: 1920px) {
+            html { font-size: max(16px, min(0.8333vw, 1.4815vh)); }
         }
 
-        .bg-slate-700 {
-            background-color: var(--border) !important;
+        /* Any touch screen, tablets too: room for a finger. */
+        @media (pointer: coarse) {
+            button { min-height: 44px; min-width: 44px; }
+            #historyModal button, #settingsModal button, #roundPopup button { display: inline-flex; align-items: center; justify-content: center; }
+            select, input { font-size: 16px !important; }
         }
 
-        .border-slate-800,
-        .border-slate-700,
-        .border-slate-600 {
-            border-color: var(--border) !important;
+        /* Phone: the score of both corners on the first screen, and buttons for a thumb. */
+        @media (max-width: 767px) {
+            header { display: grid !important; grid-template-columns: 1fr auto; gap: 12px !important; }
+            header > div:last-child { display: contents; }
+            header > div:last-child > button { grid-column: 2; grid-row: 1; }
+            header > div:last-child > div { grid-column: 1 / -1; display: flex !important; gap: 12px !important; }
+            header > div:last-child > div > div:nth-child(2) { display: none; }
+            #resetBtn { order: 3; margin-left: auto; }
+            header h1.text-3xl { font-size: 24px; line-height: 32px; }
+            header p { margin-top: 0; }
+            #historyControls { grid-column: 1 / -1; }
+            #reviewMatchesBtn, #liveControls, #liveControls > button { width: 100%; justify-content: center; }
+            #liveControls > div { display: none; }
+            button { min-height: 44px; min-width: 44px; }
+            #historyModal button, #settingsModal button, #roundPopup button { display: inline-flex; align-items: center; justify-content: center; }
+            select, input { font-size: 16px !important; }
+
+            #scoreCards { gap: 12px; }
+            #scoreCards .rounded-xl { padding: 12px; }
+            #scoreCards .items-start { flex-direction: column; gap: 8px; }
+            #scoreCards h3 { font-size: 14px; letter-spacing: 0.04em; margin-bottom: 4px; }
+            #scoreCards h2 { font-size: 12px; letter-spacing: 0; text-transform: none; margin: 0; }
+            #scoreCards h1 { font-size: 52px; line-height: 56px; }
+            #scoreCards .text-right { display: flex; width: 100%; justify-content: space-between; align-items: baseline; gap: 6px; text-align: left; }
+            #scoreCards .text-3xl { font-size: 20px; line-height: 28px; }
+            #matchResult { padding: 12px; font-size: 18px; }
+            #scorecardContainer .p-6 { padding: 12px 8px; }
+            #scorecardContainer .px-6 { padding: 10px 12px; }
+            #feedScroll { height: 60dvh !important; }
+            #feedScroll th { letter-spacing: 0; white-space: nowrap; }
+            #feedScroll :is(th, td) { padding-left: 6px; padding-right: 6px; }
+            #feedScroll .th-unit { display: none; }
+            #winnerOverlay > div { transform: none; padding: 24px 16px; }
         }
 
-        .text-slate-300,
-        .text-slate-200,
-        .text-white {
-            color: var(--text-main) !important;
+        @media (max-width: 349px) {
+            body > div:first-of-type { padding: 12px; }
+            header h1.text-3xl { font-size: 20px; line-height: 28px; }
+            #feedScroll :is(th, td) { padding-left: 3px; padding-right: 3px; }
+            #feedScroll td { font-size: 12px; }
+            #feedScroll td span { padding-left: 4px; padding-right: 4px; }
+            header > div:last-child > div { flex-wrap: wrap; }
+            header button { white-space: normal; padding-left: 8px !important; padding-right: 8px !important; letter-spacing: 0 !important; }
+            #scoreCards { gap: 8px; }
+            #scoreCards .rounded-xl { padding: 10px; }
         }
 
-        .text-slate-400,
-        .text-slate-500 {
-            color: var(--text-muted) !important;
+        @media (max-width: 299px) {
+            header h1.text-3xl { font-size: 18px; }
+            #feedScroll :is(th, td) { padding-left: 1px; padding-right: 1px; }
+            #feedScroll :is(th, td, td span) { font-size: 11px; }
         }
 
-        .text-blue-400,
-        .text-blue-500 {
-            color: var(--primary) !important;
-        }
-
-        .text-purple-500,
-        .text-purple-400 {
-            color: var(--accent) !important;
-        }
-
-        .bg-blue-500 {
-            background-color: var(--primary) !important;
-        }
-
-        #themeSelect {
-            background-color: var(--surface2);
-            color: var(--text-main);
-            border: 1px solid var(--border);
-            padding: 4px 8px;
-            border-radius: 4px;
-            font-size: 12px;
-            margin-right: 10px;
-            cursor: pointer;
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
         }
     </style>
 </head>
@@ -889,8 +638,12 @@
             </div>
         </div>
 
+        <!-- Who won: the past match being viewed, or the last match once it ends -->
+        <div id="matchResult"
+            class="hidden max-w-6xl mx-auto mb-4 bg-slate-900/80 border border-slate-700 rounded-xl p-4 text-xl"></div>
+
         <!-- Stats Cards -->
-        <div class="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
+        <div id="scoreCards" class="max-w-6xl mx-auto grid gap-4 mb-4">
             <div class="flex flex-col gap-4">
                 <div
                     class="bg-slate-900/80 border border-blue-900/50 rounded-xl p-4 relative overflow-hidden group shadow-[0_0_30px_rgba(59,130,246,0.15)]">
@@ -959,11 +712,11 @@
             <h3 class="text-lg font-bold mb-2 flex items-center gap-2"><span
                     class="w-1 h-6 bg-purple-500 rounded-full"></span> Live Feed</h3>
             <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-2xl flex flex-col">
-                <div class="overflow-x-auto overflow-y-auto" style="height: calc(100vh - 610px); min-height: 200px;">
+                <div id="feedScroll" class="overflow-x-auto overflow-y-auto">
                     <table class="w-full text-left border-collapse">
                         <thead class="sticky top-0 z-10 bg-slate-900 shadow-sm">
                             <tr class="border-b border-slate-800 text-slate-400 text-xs uppercase tracking-wider">
-                                <th class="p-2 font-semibold">Time (MM:SS:CS)</th>
+                                <th class="p-2 font-semibold">Time <span class="th-unit">(MM:SS:CS)</span></th>
                                 <th class="p-2 font-semibold">Round</th>
                                 <th class="p-2 font-semibold text-center">Punch By</th>
                                 <th class="p-2 font-semibold text-right">Force (mV)</th>
@@ -981,12 +734,31 @@
     </div>
 
     <!-- Modals -->
+    <!-- Reset Data: asks for the dashboard key -->
+    <div id="resetModal"
+        class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm animate-enter">
+        <form onsubmit="event.preventDefault(); sendReset(document.getElementById('resetKey').value.trim())"
+            class="bg-slate-900 border border-slate-700 rounded-2xl p-6 max-w-lg w-full mx-4 shadow-2xl">
+            <h3 class="text-lg font-bold text-slate-200 mb-6 border-b border-slate-800 pb-4">Reset data</h3>
+            <label for="resetKey" class="text-sm text-slate-400 mb-2 block">Dashboard key</label>
+            <input id="resetKey" type="password" autocomplete="off" required
+                class="w-full bg-slate-950 border border-slate-700 text-white rounded px-3 py-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+            <div id="resetError" role="alert" class="text-sm text-red-400 mt-2 h-5"></div>
+            <div class="flex justify-end gap-3 mt-4">
+                <button type="button" onclick="closeResetModal()"
+                    class="text-sm text-slate-300 hover:text-white px-4 py-3 rounded transition-colors">Cancel</button>
+                <button type="submit"
+                    class="text-sm bg-red-900/40 hover:bg-red-900/60 text-red-200 border border-red-800 px-4 py-3 rounded transition-colors font-bold">Reset</button>
+            </div>
+        </form>
+    </div>
+
     <div id="historyModal"
         class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm animate-enter">
         <div class="bg-slate-900 border border-slate-700 rounded-2xl p-6 max-w-lg w-full mx-4 shadow-2xl">
             <div class="flex justify-between items-center mb-6 border-b border-slate-800 pb-4">
                 <h3 class="text-lg font-bold text-slate-200">Match History</h3>
-                <button onclick="closeHistoryModal()" class="text-slate-500 hover:text-white transition-colors"><svg
+                <button onclick="closeHistoryModal()" aria-label="Close" class="text-slate-500 hover:text-white transition-colors"><svg
                         class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12">
                         </path>
@@ -1016,7 +788,7 @@
                     </div>
                     <h3 class="text-lg font-bold text-slate-200">Settings</h3>
                 </div>
-                <button onclick="closeSettings()"
+                <button onclick="closeSettings()" aria-label="Close"
                     class="text-slate-500 hover:text-white transition-colors bg-slate-800 hover:bg-slate-700 p-1.5 rounded-lg">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12">
@@ -1099,142 +871,6 @@
                                 <option value="arcade">Retro Arcade</option>
                             </optgroup>
                         </select>
-                    </div>
-                </div>
-            </div>
-
-            <div
-                class="mt-8 pt-4 border-t border-slate-800 text-center text-xs text-slate-600 uppercase tracking-widest font-bold">
-                Box Sensors v1.2 Pro
-            </div>
-        </div>
-    </div>
-
-    <!-- Settings Modal -->
-    <div id="settingsModal"
-        class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm animate-enter">
-        <div
-            class="bg-slate-900 border border-slate-700 rounded-2xl p-6 max-w-md w-full mx-4 shadow-[0_0_50px_rgba(0,0,0,0.5)] transform transition-all">
-            <div class="flex justify-between items-center mb-6 border-b border-slate-800 pb-4">
-                <div class="flex items-center gap-2">
-                    <div class="p-2 bg-slate-800 rounded-lg">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-slate-400" fill="none"
-                            viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                        </svg>
-                    </div>
-                    <h3 class="text-lg font-bold text-slate-200">Settings</h3>
-                </div>
-                <button onclick="closeSettings()"
-                    class="text-slate-500 hover:text-white transition-colors bg-slate-800 hover:bg-slate-700 p-1.5 rounded-lg">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12">
-                        </path>
-                    </svg>
-                </button>
-            </div>
-
-            <div class="space-y-6">
-                <!-- Data Management -->
-                <div>
-                    <label class="text-xs uppercase tracking-widest text-slate-500 font-bold mb-3 block">Data
-                        Management</label>
-                    <div class="bg-slate-950/50 rounded-lg p-2 border border-slate-800">
-                        <button id="resetBtnModal" onclick="closeSettings(); resetData()"
-                            class="w-full text-xs bg-red-900/20 hover:bg-red-900/40 text-red-400 border border-red-900/50 px-4 py-3 rounded transition-colors uppercase tracking-wider font-bold flex items-center justify-center gap-2">
-                            <span class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>
-                            Reset Match Data
-                        </button>
-                    </div>
-                </div>
-
-                <!-- Appearance -->
-                <div>
-                    <label
-                        class="text-xs uppercase tracking-widest text-slate-500 font-bold mb-3 block">Appearance</label>
-                    <div class="bg-slate-950/50 rounded-lg p-4 border border-slate-800">
-                        <div class="mb-2 text-sm text-slate-400">Dashboard Theme</div>
-                        <select id="themeSelect" onchange="changeTheme(this.value)"
-                            class="w-full text-sm bg-slate-900 border border-slate-700 text-white rounded px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all">
-                            <optgroup label="BLUE / CYAN">
-                                <option value="default">Default (Classic)</option>
-                                <option value="saas">SaaS Light</option>
-                                <option value="midnight">Midnight Blue (Pro)</option>
-                                <option value="ocean">Ocean Depth</option>
-                                <option value="glacier">Glacier</option>
-                                <option value="azure">Azure Sky</option>
-                                <option value="neoncity">Neon City</option>
-                                <option value="blueprint">Blueprint</option>
-                                <option value="iceberg">Iceberg</option>
-                                <option value="sapphire">Deep Sapphire</option>
-                                <option value="obsidian">Obsidian</option>
-                                <option value="nordic">Nordic Snow</option>
-                            </optgroup>
-                            <optgroup label="PURPLE / PINK">
-                                <option value="dracula">Dracula (Vibrant)</option>
-                                <option value="royal">Royal Velvet</option>
-                                <option value="amethyst">Amethyst</option>
-                                <option value="lavender">Lavender Mist</option>
-                                <option value="synthwave">Synthwave 80s</option>
-                                <option value="vaporwave">Vaporwave (Retro)</option>
-                                <option value="sakura">Sakura</option>
-                                <option value="space">Deep Space</option>
-                                <option value="rosegold">Rose Gold</option>
-                            </optgroup>
-                            <optgroup label="BROWN / GOLD">
-                                <option value="coffee">Coffee (Warm)</option>
-                                <option value="steampunk">Steampunk</option>
-                                <option value="leather">Classic Leather</option>
-                                <option value="luxury">Luxury Gold</option>
-                                <option value="cappuccino">Cappuccino</option>
-                                <option value="desert">Sahara Desert</option>
-                            </optgroup>
-                            <optgroup label="MONOCHROME / GREY">
-                                <option value="oled">OLED Void</option>
-                                <option value="monochrome">Slate Monochrome</option>
-                                <option value="graphite">Graphite (Minimal)</option>
-                                <option value="concrete">Concrete Jungle</option>
-                                <option value="high-contrast">High Contrast</option>
-                                <option value="cyberpunk">Cyberpunk Neon</option>
-                            </optgroup>
-                            <optgroup label="GREEN / TEAL">
-                                <option value="emerald">Emerald Dark</option>
-                                <option value="forest">Forest Rain</option>
-                                <option value="terminal">Terminal Green</option>
-                                <option value="matrix">The Matrix</option>
-                                <option value="toxic">Toxic Sludge</option>
-                                <option value="minty">Minty Fresh</option>
-                                <option value="aquamarine">Aquamarine</option>
-                                <option value="aurora">Aurora Borealis</option>
-                            </optgroup>
-                            <optgroup label="RED / ORANGE">
-                                <option value="volcano">Volcano</option>
-                                <option value="ruby">Ruby Red</option>
-                                <option value="velvet">Red Velvet</option>
-                                <option value="mars">Mission to Mars</option>
-                                <option value="tangerine">Tangerine Dream</option>
-                                <option value="sunset">Sunset Blvd</option>
-                                <option value="industrial">Industrial</option>
-                                <option value="solar">Solar Flare</option>
-                                <option value="arcade">Retro Arcade</option>
-                            </optgroup>
-                        </select>
-                    </div>
-                </div>
-
-                <!-- Data Management -->
-                <div>
-                    <label class="text-xs uppercase tracking-widest text-slate-500 font-bold mb-3 block">Data
-                        Management</label>
-                    <div class="bg-slate-950/50 rounded-lg p-2 border border-slate-800">
-                        <button id="resetBtnModal" onclick="closeSettings(); resetData()"
-                            class="w-full text-xs bg-red-900/20 hover:bg-red-900/40 text-red-400 border border-red-900/50 px-4 py-3 rounded transition-colors uppercase tracking-wider font-bold flex items-center justify-center gap-2">
-                            <span class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>
-                            Reset Match Data
-                        </button>
                     </div>
                 </div>
             </div>
@@ -1252,7 +888,7 @@
             <h4 id="roundPopupTitle" class="text-sm font-bold text-slate-300 flex-1 flex justify-between mr-2">
                 <span>Round Feed</span><span id="roundPopupScore" class="font-mono text-xs"></span>
             </h4>
-            <button onclick="hideRoundPopup()" class="text-slate-500 hover:text-white transition-colors p-1"><svg
+            <button onclick="hideRoundPopup()" aria-label="Close" class="text-slate-500 hover:text-white transition-colors p-1"><svg
                     class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12">
                     </path>
@@ -1282,6 +918,26 @@
             'WO': 'by walkover',
             'DKO': 'double knockout', 'BDSQ': 'both disqualified', 'NC': 'match cancelled'
         };
+        // The phone sends who won and how when the user ends the match
+        // (World Boxing rule 9). Without it, the punches decide.
+        function matchWinner(end, blue, red) {
+            if (WIN_METHODS[end.winMethod]) return end.winner;
+            return blue > red ? 'BlueBoxer' : red > blue ? 'RedBoxer' : 'Draw';
+        }
+
+        // One line for a past match: who won and how on the left, punches on the right.
+        function resultLine(r) {
+            const winner = r.ended ? matchWinner(r, r.blue, r.red) : null;
+            const [text, color] = !r.ended ? ['NOT FINISHED', 'text-slate-400']
+                : winner === 'BlueBoxer' ? ['BLUE CORNER', 'text-blue-400']
+                : winner === 'RedBoxer' ? ['RED CORNER', 'text-red-400']
+                : [winner === 'Draw' ? 'DRAW' : 'NO WINNER', 'text-slate-300'];
+            const how = WIN_METHODS[r.winMethod];
+            return `<div class="flex justify-between items-center gap-3">
+                <span class="font-bold ${color}">${text}${how ? `<span class="font-normal text-slate-300"> ${how}</span>` : ''}</span>
+                <span class="font-mono font-bold whitespace-nowrap"><span class="text-blue-400">${r.blue}</span><span class="text-slate-500"> - </span><span class="text-red-400">${r.red}</span></span>
+            </div>`;
+        }
         let allMatchData = [];
 
         const STATUS_UI = {
@@ -1476,6 +1132,9 @@
                 // Auto-scroll to end (latest round)
                 const rh = document.getElementById('roundHistory');
                 rh.scrollLeft = rh.scrollWidth;
+            } else {
+                // No match: hide the rounds of the previous one, as on first load.
+                document.getElementById('scorecardContainer').style.display = 'none';
             }
 
             // Match End Logic
@@ -1499,6 +1158,14 @@
             // PHP logic uses data[0] check. Let's stick to finding it for safety, but check index if needed.
             const hasMatchEnded = !!matchEndEvent;
             const matchEndId = hasMatchEnded ? String(matchEndEvent.id) : '';
+
+            // Who won: for a past match, and for the last one until the next starts.
+            const resultEl = document.getElementById('matchResult');
+            resultEl.innerHTML = resultLine({
+                ended: hasMatchEnded, winner: matchEndEvent?.winner, winMethod: matchEndEvent?.winMethod,
+                blue: blueStats.total, red: redStats.total
+            });
+            resultEl.classList.toggle('hidden', !isViewingHistory && !hasMatchEnded);
 
             const isMatchLive = !isViewingHistory && data.length > 0 && !hasMatchEnded && !isStale;
 
@@ -1526,12 +1193,8 @@
                     document.getElementById('winnerBlueScore').innerText = blueStats.total;
                     document.getElementById('winnerRedScore').innerText = redStats.total;
 
-                    // The phone sends who won and how when the user ends the match
-                    // (World Boxing rule 9). Without it, the punches decide.
                     const how = WIN_METHODS[matchEndEvent.winMethod];
-                    const winner = how ? matchEndEvent.winner
-                        : blueStats.total > redStats.total ? 'BlueBoxer'
-                        : redStats.total > blueStats.total ? 'RedBoxer' : 'Draw';
+                    const winner = matchWinner(matchEndEvent, blueStats.total, redStats.total);
                     const methodEl = document.getElementById('winnerMethod');
                     methodEl.innerText = how || '';
                     methodEl.classList.toggle('hidden', !how);
@@ -1593,11 +1256,35 @@
         }
 
         async function resetData() {
-            if (!confirm('Are you sure you want to clear all data?')) return;
             try {
-                await fetch('/api/data?action=clear');
-                updateDashboard();
+                const { required } = await (await fetch('/api/key')).json();
+                if (required) {
+                    document.getElementById('resetKey').value = '';
+                    document.getElementById('resetError').innerText = '';
+                    document.getElementById('resetModal').classList.remove('hidden');
+                    document.getElementById('resetKey').focus();
+                } else if (confirm('Are you sure you want to clear all data?')) {
+                    await sendReset('');
+                }
             } catch (e) { alert('Failed to reset'); }
+        }
+
+        async function sendReset(key) {
+            const errorEl = document.getElementById('resetError');
+            try {
+                const res = await fetch('/api/data?action=clear', { headers: { 'X-Dashboard-Key': key } });
+                if (res.ok) {
+                    closeResetModal();
+                    updateDashboard();
+                } else {
+                    errorEl.innerText = res.status === 401 ? 'Wrong key. Nothing was deleted.' : 'Failed to reset';
+                }
+            } catch (e) { errorEl.innerText = 'Failed to reset'; }
+        }
+
+        function closeResetModal() {
+            document.getElementById('resetKey').value = '';
+            document.getElementById('resetModal').classList.add('hidden');
         }
 
         function openHistoryModal() {
@@ -1631,7 +1318,7 @@
                         // Convert to Local
                         displayTime = `${dateObj.toLocaleDateString('en-GB')} ${dateObj.toLocaleTimeString('en-GB', { hour12: false })}`;
                     } else {
-                        const dateObj = new Date(file.time * 1000);
+                        const dateObj = new Date(file.result?.startedAt || file.time * 1000);
                         displayTime = `${dateObj.toLocaleDateString('en-GB')} ${dateObj.toLocaleTimeString('en-GB', { hour12: false })}`;
                     }
 
@@ -1639,7 +1326,7 @@
                         <div class="flex justify-between items-center mb-1">
                             <span class="font-mono text-lg font-bold text-slate-200 group-hover:text-blue-400 transition-colors tracking-tight">${displayTime}</span>
                         </div>
-                        <div class="text-xs text-slate-500 font-mono tracking-wide">${(file.size / 1024).toFixed(1)} KB</div>
+                        ${file.result ? resultLine(file.result) : ''}
                     </div>`;
                 }).join('');
             } catch (e) {
@@ -1669,6 +1356,7 @@
             isViewingHistory = false;
             document.querySelector('#historyControls > button').classList.remove('hidden');
             document.getElementById('liveControls').classList.add('hidden');
+            document.getElementById('matchResult').classList.add('hidden');
             lastDataJSON = '';
             updateDashboard();
         }
@@ -1769,6 +1457,7 @@
                 'theme-amethyst', 'theme-ruby', 'theme-sapphire'
             );
             if (themeName !== 'default') document.body.classList.add('theme-' + themeName);
+            document.querySelector('meta[name="theme-color"]').content = getComputedStyle(document.body).getPropertyValue('--bg').trim();
             localStorage.setItem('box_dashboard_theme', themeName);
         }
 
