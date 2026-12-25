@@ -14,6 +14,7 @@ import 'package:box_sensors/state/timer_state.dart'; // Custom class for managin
 import 'package:box_sensors/services/database_helper.dart'; // Custom class for SQLite database operations.
 import 'package:sentry_flutter/sentry_flutter.dart'; // Sentry SDK for error reporting and performance monitoring.
 import 'package:box_sensors/utils/device_config.dart';
+import 'package:box_sensors/models/match_result.dart';
 import 'package:box_sensors/models/sensor_data.dart';
 import 'package:box_sensors/services/data_distribution_service.dart';
 import 'package:box_sensors/services/round_sync.dart';
@@ -1922,6 +1923,7 @@ class BluetoothManager with ChangeNotifier {
     int roundId,
     String eventType, {
     String? timestamp,
+    MatchResult? result,
   }) async {
     await _distributor.sendToWebServer(
       deviceStr: 'System',
@@ -1930,6 +1932,7 @@ class BluetoothManager with ChangeNotifier {
       timestamp: timestamp ?? DateTime.now().millisecondsSinceEpoch.toString(),
       sensorValue: eventType,
       roundId: roundId,
+      result: result,
     );
   }
 

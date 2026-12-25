@@ -4,6 +4,7 @@ import 'package:sqflite/sqflite.dart'; // The sqflite plugin for SQLite database
 import 'package:path/path.dart'; // Provides utilities for manipulating file paths.
 import 'package:path_provider/path_provider.dart'; // Plugin for finding commonly used locations on the filesystem.
 import 'package:uuid/uuid.dart'; // Plugin for generating UUIDs (Universally Unique Identifiers).
+import 'package:box_sensors/models/match_result.dart';
 import 'package:box_sensors/utils/device_config.dart';
 import 'package:flutter/foundation.dart'; // debugPrint
 
@@ -179,8 +180,8 @@ class DatabaseHelper {
   /// Dead test address: nothing answers there, so no dashboard gets the data.
   static const String testNoDashboardUrl = 'http://10.255.255.1/api/data';
 
-  // How each played game ended: the round it stopped in and the fight time
-  // (breaks not counted). Added when the database opens, like web_servers,
+  // How each played game ended: the round it stopped in, the fight time
+  // (breaks not counted) and how it was won (WinMethod.code). Added when the database opens, like web_servers,
   // so older databases and imports get them; old games stay empty (null).
   Future<void> _ensureEventFinishColumns(Database db) async {
     try {
@@ -192,6 +193,9 @@ class DatabaseHelper {
       }
       if (!columns.contains('totalTime')) {
         await db.execute('ALTER TABLE events ADD COLUMN totalTime TEXT');
+      }
+      if (!columns.contains('winMethod')) {
+        await db.execute('ALTER TABLE events ADD COLUMN winMethod TEXT');
       }
     } catch (e) {
       debugPrint('Could not add the game finish columns: $e');
@@ -684,8 +688,11 @@ class DatabaseHelper {
   // ------------------- Event Table Methods -------------------
   /// Inserts a new event into the 'events' table and returns the generated UUID for the event.
   /// An event is typically created at the start of a match session to group all rounds and data for that session.
-  /// Accepts an optional `winner` parameter, which can be null.
-  Future<String> insertEvent({required int matchId, String? winner}) async {
+  /// [result] is known here only for a walkover: the match is never played.
+  Future<String> insertEvent({
+    required int matchId,
+    MatchResult? result,
+  }) async {
     final db = await database; // Get a reference to the database.
     var uuid = Uuid(); // Create a Uuid generator instance.
     String eventId = uuid
@@ -697,8 +704,9 @@ class DatabaseHelper {
           .millisecondsSinceEpoch, // Current time as milliseconds since epoch.
       'matchId': matchId, // The ID of the match this event belongs to.
       'winner':
-          winner ??
-          '', // Store the winner's name, or an empty string if winner is null.
+          result?.winner ??
+          '', // Store the winner's name, or an empty string if there is none yet.
+      if (result != null) 'winMethod': result.method?.code,
     });
     return eventId; // Return the generated event ID so it can be used to link rounds.
   }
@@ -731,13 +739,12 @@ class DatabaseHelper {
     await db.delete('events');
   }
 
-  // Updates the 'winner' field for a specific event identified by `eventId`.
-  Future<void> updateCurrentEventWinner(String eventId, String winner) async {
+  // Saves who won a specific event, identified by `eventId`, and how.
+  Future<void> updateEventResult(String eventId, MatchResult result) async {
     final db = await database; // Get a reference to the database.
-    // Update the 'winner' field for the event with the given 'eventId'.
     await db.update(
       'events', // Table name.
-      {'winner': winner}, // Data to update: only the winner field.
+      {'winner': result.winner, 'winMethod': result.method?.code},
       where:
           'id = ?', // Condition for the update: target the row with the given eventId.
       whereArgs: [eventId], // Argument for the condition.

@@ -8,10 +8,14 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:box_sensors/services/providers.dart';
 import 'package:box_sensors/services/bluetooth_manager.dart';
 import 'package:box_sensors/services/database_helper.dart';
+import 'package:box_sensors/models/match_result.dart';
+import 'package:box_sensors/models/sensor_data.dart';
 import 'package:box_sensors/screens_widgets/start_match_header.dart';
+import 'package:box_sensors/state/timer_state.dart';
 import 'package:box_sensors/widgets/round_controls_card.dart';
 import 'package:box_sensors/widgets/display_row.dart'; // ← add this import
 import 'package:box_sensors/widgets/match_data_table.dart';
+import 'package:box_sensors/widgets/match_result_sheet.dart';
 import 'package:box_sensors/utils/device_config.dart';
 
 class StartMatchScreen extends ConsumerStatefulWidget {
@@ -36,6 +40,13 @@ class _StartMatchScreenState extends ConsumerState<StartMatchScreen> {
   // it never reports completion.
   final AudioPlayer _beep = AudioPlayer()..setReleaseMode(ReleaseMode.stop);
   static final _beepSound = AssetSource('sounds/timetick.mp3');
+
+  // Start was pressed on this screen. Until then the timer and the punches
+  // still hold the previous match, which is not shown here.
+  bool _started = false;
+  // Saved without a fight: the opponent did not show up.
+  MatchResult? _walkover;
+  bool _resultSheetOpen = false;
 
   static const int start = 1, pause = 2, resume = 3, end = 5;
 
@@ -186,6 +197,73 @@ class _StartMatchScreenState extends ConsumerState<StartMatchScreen> {
     }
   }
 
+  /// End Match (only in a pause): asks who won and how, then ends the match.
+  Future<void> _askResultAndEnd(BluetoothManager mgr) async {
+    if (_resultSheetOpen) return;
+    final timer = ref.read(timerStateProvider);
+    int punches(String boxer) =>
+        mgr.sensorDataList.where((m) => m.punchBy == boxer).length;
+
+    _resultSheetOpen = true;
+    final result = await showMatchResultSheet(
+      context,
+      subtitle: 'The match is paused at ${timer.fightTime}',
+      blue: punches(DeviceConfig.blueBoxer),
+      red: punches(DeviceConfig.redBoxer),
+    );
+    _resultSheetOpen = false;
+    if (result == null || !mounted || !timer.isPaused) return;
+
+    mgr.sendMessageToAllConnectedDevices(_genRoundJson(end));
+    timer.endMatchManually(result);
+  }
+
+  /// The opponent did not show up: saves the winner of a match never played.
+  /// Nothing is sent to the sensors.
+  Future<void> _askWalkover() async {
+    final result = await showMatchResultSheet(
+      context,
+      subtitle: 'The match will not be played',
+      walkover: true,
+    );
+    if (result == null || !mounted) return;
+    try {
+      await dbHelper.insertEvent(
+        matchId: widget.match?['id'] ?? 0,
+        result: result,
+      );
+      _safeSetState(() => _walkover = result);
+      if (mounted) unawaited(_sendWalkover(result));
+    } catch (e, st) {
+      _captureSentryException(e, stackTrace: st);
+    }
+  }
+
+  /// The dashboard drops the previous match, as with Start, and shows the winner.
+  Future<void> _sendWalkover(MatchResult result) async {
+    final bluetoothManager = ref.read(bluetoothManagerProvider);
+    await bluetoothManager.resetServerData();
+    await bluetoothManager.sendSystemEvent(
+      1,
+      'MatchEnd',
+      timestamp: '00:00:00',
+      result: result,
+    );
+  }
+
+  String _statusText(TimerState t) {
+    if (_walkover case final walkover?) return walkover.announcement;
+    if (!_started) return 'Round 1: 0s left';
+    if (t.isEndMatch) {
+      return t.result?.announcement ??
+          "Match Ended – total rounds ${t.totalRounds}";
+    }
+    final clock = t.isInBreak
+        ? "Break time ${t.countdown}s left"
+        : "Round ${t.round}: ${t.countdown}s left";
+    return t.isPaused ? 'Paused – $clock' : clock;
+  }
+
   String _genRoundJson(int cmd) => jsonEncode({
     'RoundStatusCommand': {'Command': cmd},
   });
@@ -216,6 +294,14 @@ class _StartMatchScreenState extends ConsumerState<StartMatchScreen> {
     );
     final theme = Theme.of(context);
 
+    // The match ended by itself ("Completed" from a sensor) while the user was
+    // being asked who won: nothing left to answer.
+    ref.listen(timerStateProvider.select((t) => t.isEndMatch), (_, ended) {
+      if (ended && _resultSheetOpen) {
+        Navigator.of(context, rootNavigator: true).pop();
+      }
+    });
+
     return PopScope(
       canPop: canPop,
       onPopInvokedWithResult: (didPop, result) {},
@@ -243,15 +329,7 @@ class _StartMatchScreenState extends ConsumerState<StartMatchScreen> {
                 // The only part redrawn on every clock tick.
                 child: Consumer(
                   builder: (context, ref, _) {
-                    final text = ref.watch(
-                      timerStateProvider.select(
-                        (t) => t.isEndMatch
-                            ? "Match Ended – total rounds ${t.totalRounds}"
-                            : t.isBreak
-                            ? "Break time ${t.countdown}s left"
-                            : "Round ${t.round}: ${t.countdown}s left",
-                      ),
-                    );
+                    final text = ref.watch(timerStateProvider.select(_statusText));
                     return Text(
                       text,
                       style: TextStyle(
@@ -284,18 +362,18 @@ class _StartMatchScreenState extends ConsumerState<StartMatchScreen> {
                     onStart: () async {
                       try {
                         bluetoothManager.clearTable();
-                        _safeSetState(() => tableRows.clear());
+                        _safeSetState(() {
+                          tableRows.clear();
+                          _started = true;
+                          _walkover = null;
+                        });
                         await _loadSettings();
                         await _loadMatchAndStart(bluetoothManager);
                       } catch (e, st) {
                         _captureSentryException(e, stackTrace: st);
                       }
                     },
-                    onEnd: () {
-                      final json = _genRoundJson(end);
-                      bluetoothManager.sendMessageToAllConnectedDevices(json);
-                      ref.read(timerStateProvider).endMatchManually();
-                    },
+                    onEnd: () => _askResultAndEnd(bluetoothManager),
                     // The clock stops/starts at once; the screen is redrawn only
                     // after the commands have left for the sensors (#26).
                     onPause: () {
@@ -322,7 +400,9 @@ class _StartMatchScreenState extends ConsumerState<StartMatchScreen> {
                   builder: (context, ref, child) {
                     // Watch the manager directly for updates (debounced by manager)
                     final manager = ref.watch(bluetoothManagerProvider);
-                    final msgs = manager.sensorDataList;
+                    final msgs = _started
+                        ? manager.sensorDataList
+                        : const <SensorData>[];
 
                     final blue = msgs
                         .where((m) => m.punchBy == DeviceConfig.blueBoxer)
@@ -346,6 +426,9 @@ class _StartMatchScreenState extends ConsumerState<StartMatchScreen> {
                                   MediaQuery.of(context).size.width * 0.95;
                               return w < 350 ? 350 : w;
                             },
+                            emptyAction: _started || _walkover != null
+                                ? null
+                                : _walkoverButton(theme),
                           ),
                         ),
                       ],
@@ -359,4 +442,26 @@ class _StartMatchScreenState extends ConsumerState<StartMatchScreen> {
       ),
     );
   }
+
+  Widget _walkoverButton(ThemeData theme) => Padding(
+    padding: const EdgeInsets.only(top: 48),
+    child: Column(
+      children: [
+        const Text('Opponent did not show up?'),
+        const SizedBox(height: 8),
+        OutlinedButton(
+          onPressed: _askWalkover,
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(180, 48),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            side: BorderSide(color: theme.colorScheme.outline, width: 1.5),
+            foregroundColor: theme.colorScheme.onSurface,
+          ),
+          child: const Text('Walkover', style: TextStyle(fontSize: 16)),
+        ),
+      ],
+    ),
+  );
 }

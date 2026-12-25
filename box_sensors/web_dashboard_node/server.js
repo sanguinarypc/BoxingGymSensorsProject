@@ -47,6 +47,11 @@ app.use('/api', (req, res, next) =>
 app.use(bodyParser.json({ limit: '1mb' }));
 app.use(express.static('public')); // Serve static files (dashboard)
 
+// Who won and how, sent by the phone with MatchEnd when the user ends the match.
+// Same codes as WinMethod in the app.
+const WINNERS = ['BlueBoxer', 'RedBoxer', 'Draw', ''];
+const WIN_METHODS = ['WP', 'WP-FOUL', 'KO', 'RSC', 'RSC-I', 'ABD', 'DSQ', 'DQB', 'WO', 'DKO', 'BDSQ', 'NC'];
+
 // Helper to read data
 function readData() {
     if (!fs.existsSync(DATA_FILE)) return [];
@@ -158,6 +163,10 @@ app.post('/api/data', (req, res) => {
         round: rawData.roundId || '1',
         receivedAt: new Date().toISOString()
     };
+    if (WINNERS.includes(rawData.winner) && WIN_METHODS.includes(rawData.winMethod)) {
+        newData.winner = rawData.winner;
+        newData.winMethod = rawData.winMethod;
+    }
 
     // Validate basics (Now checking the MAPPED object)
     if (!newData.punchBy) {

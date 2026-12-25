@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:box_sensors/models/match_result.dart';
 import 'package:box_sensors/services/bluetooth_manager.dart';
 import 'package:box_sensors/services/database_helper.dart';
 import 'package:box_sensors/state/timer_state.dart';
@@ -38,11 +39,16 @@ class FakeDb implements DatabaseHelper {
     return round;
   }
 
-  @override
-  Future<Map<String, int>> getEventPunchCounts(String eventId) async => {};
+  /// Punches per boxer, and the results saved ("BlueBoxer by knockout").
+  Map<String, int> counts = {};
+  final results = <String>[];
 
   @override
-  Future<void> updateCurrentEventWinner(String eventId, String winner) async {}
+  Future<Map<String, int>> getEventPunchCounts(String eventId) async => counts;
+
+  @override
+  Future<void> updateEventResult(String eventId, MatchResult result) async =>
+      results.add(result.text);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -65,6 +71,7 @@ class FakeBluetooth implements BluetoothManager {
     int roundId,
     String eventType, {
     String? timestamp,
+    MatchResult? result,
   }) async {}
 
   @override
@@ -172,6 +179,89 @@ void main() {
     expect(db.finishes, [('event-1', 1, mmss(played))]);
 
     timer.dispose();
+  });
+
+  group('who won and how', () {
+    const blueByKnockout = MatchResult('BlueBoxer', WinMethod.knockout);
+
+    test('the chosen winner is kept, even with fewer punches', () async {
+      final (timer, db) = await startGame();
+      db.counts = {'BlueBoxer': 36, 'RedBoxer': 41};
+      timer.pauseTimer();
+      final played = timer.fightTime;
+      timer.endMatchManually(blueByKnockout);
+      await settle();
+      expect(db.results, ['BlueBoxer by knockout']);
+      expect(db.finishes, [('event-1', 1, played)]);
+      expect(timer.result?.announcement, 'BlueBoxer wins by knockout');
+      timer.dispose();
+    });
+
+    test('a late "Completed" does not replace the chosen winner', () async {
+      final (timer, db) = await startGame();
+      db.counts = {'BlueBoxer': 36, 'RedBoxer': 41};
+      timer.pauseTimer();
+      timer.endMatchManually(blueByKnockout);
+      await settle();
+      timer.endMatch();
+      await settle();
+      expect(db.results, ['BlueBoxer by knockout']);
+      timer.dispose();
+    });
+
+    test('ended by itself: by punch count, or a draw', () async {
+      for (final (red, expected) in [(41, 'RedBoxer by punch count'), (36, 'Draw')]) {
+        final (timer, db) = await startGame();
+        db.counts = {'BlueBoxer': 36, 'RedBoxer': red};
+        timer.endMatch();
+        await settle();
+        expect(db.results, [expected]);
+        timer.dispose();
+      }
+    });
+
+    test('accidental foul: the winner comes from the saved punches', () async {
+      final (timer, db) = await startGame();
+      db.counts = {'BlueBoxer': 36, 'RedBoxer': 41};
+      timer.pauseTimer();
+      timer.endMatchManually(
+        const MatchResult('BlueBoxer', WinMethod.accidentalFoul),
+      );
+      await settle();
+      expect(db.results, ['RedBoxer after accidental foul']);
+      timer.dispose();
+    });
+
+    test('a new match forgets the result of the previous one', () async {
+      final (timer, db) = await startGame();
+      timer.pauseTimer();
+      timer.endMatchManually(blueByKnockout);
+      await settle();
+      timer.initialize(db, FakeBluetooth(), 2, 'event-2');
+      expect(timer.result, isNull);
+      timer.dispose();
+    });
+
+    test('ended in a paused break: the round counts in full', () async {
+      final db = FakeDb();
+      final timer = TimerState()
+        ..rounds = 2
+        ..totalRounds = 2
+        ..roundTime = 1
+        ..breakTime = 30;
+      timer.initialize(db, FakeBluetooth(), 1, 'event-1');
+      timer.startCountdown(() {});
+      for (var i = 0; i < 100 && !timer.isBreak; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      timer.pauseTimer();
+      expect(timer.isInBreak, isTrue);
+      expect(timer.fightTime, '00:01');
+      timer.endMatchManually(blueByKnockout);
+      await settle();
+      expect(db.finishes, [('event-1', 1, '00:01')]);
+      timer.dispose();
+    });
   });
 
   // #25: a sensor counts punches from the Start on, and each punch is saved

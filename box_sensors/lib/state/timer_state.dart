@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:box_sensors/services/database_helper.dart';
 import 'package:box_sensors/services/bluetooth_manager.dart';
+import 'package:box_sensors/models/match_result.dart';
 import 'package:box_sensors/utils/device_config.dart';
 
 enum MatchState { notStarted, running, breakTime, paused, ended }
@@ -75,6 +76,27 @@ class TimerState with ChangeNotifier {
   bool get isPaused => _matchState == MatchState.paused;
   bool get isEndMatch => _matchState == MatchState.ended;
 
+  /// In a break, running or paused: the countdown is the break's, and the
+  /// round has already run in full.
+  bool get isInBreak =>
+      _matchState == MatchState.breakTime ||
+      (_matchState == MatchState.paused &&
+          _previousState == MatchState.breakTime);
+
+  /// How the match ended; null until its result is saved.
+  MatchResult? get result => _result;
+  MatchResult? _result;
+
+  int get _elapsedSeconds => isInBreak ? roundTime : roundTime - _countdown;
+
+  /// Fight time so far ("mm:ss"): the full rounds before this one plus this
+  /// round's part, breaks not counted.
+  String get fightTime {
+    final seconds = (_round - 1) * roundTime + _elapsedSeconds;
+    return '${(seconds ~/ 60).toString().padLeft(2, '0')}:'
+        '${(seconds % 60).toString().padLeft(2, '0')}';
+  }
+
   // Getters and setters for button enabled flags.
   bool get isStartEnabled => _isStartEnabled;
   bool get isPauseEnabled => _isPauseEnabled;
@@ -116,6 +138,7 @@ class TimerState with ChangeNotifier {
     _bluetoothManager = bluetoothManager;
     _matchId = matchId;
     _eventId = eventId;
+    _result = null;
     notifyListeners();
   });
 
@@ -264,26 +287,21 @@ class TimerState with ChangeNotifier {
   /// Ends the match.
   void endMatch() => _safeCallAsync(_endMatch);
 
-  /// Manually ends the match.
-  void endMatchManually() => _safeCallAsync(_endMatch);
+  /// Manually ends the match, with the result the user chose.
+  void endMatchManually([MatchResult? chosen]) =>
+      _safeCallAsync(() => _endMatch(chosen));
 
-  Future<void> _endMatch() async {
+  Future<void> _endMatch([MatchResult? chosen]) async {
+    // Already ended: a late "Completed" from a sensor must not write a winner
+    // by punches over the one the user chose.
+    if (_matchState == MatchState.ended) return;
     _timer?.cancel();
-    // Only a game that was really running has a finish to save (a late
-    // "Completed" from a sensor must not overwrite it).
-    final bool wasPlaying =
-        _matchState != MatchState.ended &&
-        _matchState != MatchState.notStarted;
+    // Only a game that was really running has a finish to save.
+    final bool wasPlaying = _matchState != MatchState.notStarted;
 
-    // Calculate elapsed time (Round Duration - Remaining)
     // If ending manually, countdown has value. If ended naturally, countdown is 0.
-    // In a break (or paused in a break) the countdown is the break's, and the
-    // round has already run in full.
-    final bool inBreak =
-        _matchState == MatchState.breakTime ||
-        (_matchState == MatchState.paused &&
-            _previousState == MatchState.breakTime);
-    final int elapsedSeconds = inBreak ? roundTime : roundTime - _countdown;
+    final int elapsedSeconds = _elapsedSeconds;
+    final String finishTime = fightTime;
     // The round the match stopped in (in a break: the round just finished).
     final int endedRound = _round;
 
@@ -296,16 +314,12 @@ class TimerState with ChangeNotifier {
       endedRound,
       "MatchEnd",
       timestamp: _formatSystemTime(elapsedSeconds), // timestamp: _formatSystemTime(0),
+      result: chosen,
     );
 
     if (_eventId != null && wasPlaying) {
       try {
-        // Fight time: the full rounds before this one plus this round's part.
-        final int fightSeconds = (endedRound - 1) * roundTime + elapsedSeconds;
-        final String fightTime =
-            '${(fightSeconds ~/ 60).toString().padLeft(2, '0')}:'
-            '${(fightSeconds % 60).toString().padLeft(2, '0')}';
-        await _dbHelper.updateEventFinish(_eventId!, endedRound, fightTime);
+        await _dbHelper.updateEventFinish(_eventId!, endedRound, finishTime);
       } catch (e) {
         debugPrint("Error saving game finish: $e");
       }
@@ -313,18 +327,18 @@ class TimerState with ChangeNotifier {
 
     if (_eventId != null) {
       try {
-        final counts = await _dbHelper.getEventPunchCounts(_eventId!);
-        final blueCount = counts[DeviceConfig.blueBoxer] ?? 0;
-        final redCount = counts[DeviceConfig.redBoxer] ?? 0;
-        String computedWinner;
-        if (blueCount > redCount) {
-          computedWinner = DeviceConfig.blueBoxer;
-        } else if (redCount > blueCount) {
-          computedWinner = DeviceConfig.redBoxer;
-        } else {
-          computedWinner = 'Draw';
+        var result = chosen;
+        final method = chosen?.method ?? WinMethod.punchCount;
+        if (result == null || method.byCount) {
+          final counts = await _dbHelper.getEventPunchCounts(_eventId!);
+          result = MatchResult.fromCounts(
+            counts[DeviceConfig.blueBoxer] ?? 0,
+            counts[DeviceConfig.redBoxer] ?? 0,
+            method,
+          );
         }
-        await _dbHelper.updateCurrentEventWinner(_eventId!, computedWinner);
+        await _dbHelper.updateEventResult(_eventId!, result);
+        _result = result;
       } catch (e) {
         debugPrint("Error updating event winner: $e");
       }

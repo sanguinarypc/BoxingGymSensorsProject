@@ -6,10 +6,14 @@ class MatchDataTable extends StatelessWidget {
   final List<SensorData> rows;
   final double Function() tableWidthProvider;
 
+  /// Shown under the text of an empty table.
+  final Widget? emptyAction;
+
   const MatchDataTable({
     super.key,
     required this.rows,
     required this.tableWidthProvider,
+    this.emptyAction,
   });
 
   @override
@@ -31,7 +35,17 @@ class MatchDataTable extends StatelessWidget {
               child: Builder(
                 builder: (context) {
                   if (rows.isEmpty) {
-                    return const Center(child: Text('No Sensor(s) data.'));
+                    return Center(
+                      child: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text('No Sensor(s) data.'),
+                            ?emptyAction,
+                          ],
+                        ),
+                      ),
+                    );
                   }
                   return Scrollbar(
                     child: ListView.separated(

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:box_sensors/models/match_result.dart';
 import 'package:box_sensors/services/database_helper.dart';
 import 'package:box_sensors/utils/device_config.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
@@ -52,6 +53,7 @@ class DataDistributionService {
     required String timestamp,
     required String sensorValue,
     required int roundId,
+    MatchResult? result,
   }) async {
     try {
       final settings = await _dbHelper.fetchSettings();
@@ -65,6 +67,11 @@ class DataDistributionService {
         "timestamp": timestamp,
         "sensorValue": sensorValue,
         "roundId": roundId,
+        // Who won and how, when the user chose it (MatchEnd only).
+        if (result != null) ...{
+          "winner": result.winner,
+          "winMethod": result.method?.code,
+        },
       });
 
       debugPrint("🌐 Sending data to Web Server ($uri): $body");

@@ -877,6 +877,7 @@
                 <div id="winnerName"
                     class="text-5xl md:text-7xl font-black italic uppercase tracking-tighter mb-6 animate-pulse drop-shadow-[0_0_15px_rgba(255,255,255,0.5)]">
                     WINNER NAME</div>
+                <div id="winnerMethod" class="hidden text-xl md:text-3xl font-bold text-white -mt-2 mb-6"></div>
                 <div class="flex justify-center gap-8 text-2xl font-mono font-bold text-slate-300">
                     <div><span class="text-blue-400">BLUE</span> <span id="winnerBlueScore">0</span></div>
                     <span>-</span>
@@ -1271,7 +1272,16 @@
         const STALE_THRESHOLD_MS = 30 * 60 * 1000;
         let lastDataJSON = '';
         let currentMatchId = null;
-        let lastMatchEndedState = null;
+        let lastMatchEndId = null; // id of the last MatchEnd seen, '' when there is none
+        // How the match was won: same codes and words as the phone app.
+        const WIN_METHODS = {
+            'WP': 'by punch count', 'WP-FOUL': 'after accidental foul',
+            'KO': 'by knockout', 'RSC': 'by referee stoppage',
+            'RSC-I': 'by injury stoppage', 'ABD': 'by abandonment',
+            'DSQ': 'by disqualification', 'DQB': 'after misconduct',
+            'WO': 'by walkover',
+            'DKO': 'double knockout', 'BDSQ': 'both disqualified', 'NC': 'match cancelled'
+        };
         let allMatchData = [];
 
         const STATUS_UI = {
@@ -1488,6 +1498,7 @@
             // Logic: It ended if MatchEnd is present AND (it's the latest event OR we consider any MatchEnd as a terminator)
             // PHP logic uses data[0] check. Let's stick to finding it for safety, but check index if needed.
             const hasMatchEnded = !!matchEndEvent;
+            const matchEndId = hasMatchEnded ? String(matchEndEvent.id) : '';
 
             const isMatchLive = !isViewingHistory && data.length > 0 && !hasMatchEnded && !isStale;
 
@@ -1502,11 +1513,12 @@
 
             // Winner Overlay
             if (!isViewingHistory) {
-                if (lastMatchEndedState === null) {
+                if (lastMatchEndId === null) {
                     // First load: Sync state but DO NOT show
-                    lastMatchEndedState = hasMatchEnded;
                     document.getElementById('winnerOverlay').classList.add('hidden');
-                } else if (hasMatchEnded && !lastMatchEndedState) {
+                } else if (hasMatchEnded && matchEndId !== lastMatchEndId) {
+                    // Compared by id: a walkover right after a match replaces its MatchEnd
+                    // between two page reads, so "no MatchEnd" is never seen.
                     const overlay = document.getElementById('winnerOverlay');
                     const nameEl = document.getElementById('winnerName');
                     const div = overlay.querySelector('div');
@@ -1514,24 +1526,34 @@
                     document.getElementById('winnerBlueScore').innerText = blueStats.total;
                     document.getElementById('winnerRedScore').innerText = redStats.total;
 
-                    if (blueStats.total > redStats.total) {
+                    // The phone sends who won and how when the user ends the match
+                    // (World Boxing rule 9). Without it, the punches decide.
+                    const how = WIN_METHODS[matchEndEvent.winMethod];
+                    const winner = how ? matchEndEvent.winner
+                        : blueStats.total > redStats.total ? 'BlueBoxer'
+                        : redStats.total > blueStats.total ? 'RedBoxer' : 'Draw';
+                    const methodEl = document.getElementById('winnerMethod');
+                    methodEl.innerText = how || '';
+                    methodEl.classList.toggle('hidden', !how);
+
+                    if (winner === 'BlueBoxer') {
                         nameEl.innerText = "BLUE CORNER";
                         nameEl.className = "text-5xl md:text-7xl font-black italic uppercase tracking-tighter mb-6 animate-pulse text-blue-400 drop-shadow-[0_0_25px_rgba(59,130,246,0.6)]";
                         div.className = "bg-slate-900 border-4 border-blue-500 rounded-2xl p-8 max-w-2xl w-full mx-4 text-center shadow-[0_0_100px_rgba(59,130,246,0.3)] transform scale-110";
-                    } else if (redStats.total > blueStats.total) {
+                    } else if (winner === 'RedBoxer') {
                         nameEl.innerText = "RED CORNER";
                         nameEl.className = "text-5xl md:text-7xl font-black italic uppercase tracking-tighter mb-6 animate-pulse text-red-400 drop-shadow-[0_0_25px_rgba(239,68,68,0.6)]";
                         div.className = "bg-slate-900 border-4 border-red-500 rounded-2xl p-8 max-w-2xl w-full mx-4 text-center shadow-[0_0_100px_rgba(239,68,68,0.3)] transform scale-110";
                     } else {
-                        nameEl.innerText = "DRAW";
+                        nameEl.innerText = winner === 'Draw' ? "DRAW" : "NO WINNER";
                         nameEl.className = "text-5xl md:text-7xl font-black italic uppercase tracking-tighter mb-6 animate-pulse text-white drop-shadow-[0_0_25px_rgba(255,255,255,0.6)]";
                         div.className = "bg-slate-900 border-4 border-slate-500 rounded-2xl p-8 max-w-2xl w-full mx-4 text-center shadow-[0_0_100px_rgba(255,255,255,0.2)] transform scale-110";
                     }
                     overlay.classList.remove('hidden');
-                } else if (!hasMatchEnded && lastMatchEndedState) {
+                } else if (!hasMatchEnded && lastMatchEndId) {
                     document.getElementById('winnerOverlay').classList.add('hidden');
                 }
-                lastMatchEndedState = hasMatchEnded;
+                lastMatchEndId = matchEndId;
             }
 
             // Table

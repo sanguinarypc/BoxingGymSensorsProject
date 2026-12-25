@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:box_sensors/services/riverpod_imports.dart';
 import 'package:box_sensors/services/database_helper.dart';
 import 'package:box_sensors/services/providers.dart';
+import 'package:box_sensors/models/match_result.dart';
 import 'package:box_sensors/widgets/display_row.dart';
+import 'package:box_sensors/widgets/match_result_sheet.dart';
 import 'package:box_sensors/screens/rounds_of_match_screen.dart';
 import 'package:box_sensors/utils/device_config.dart';
 
@@ -56,6 +58,28 @@ class _MatchEventTypesScreenState
   /// Safely calls setState if the widget is still mounted.
   void _safeSetState(VoidCallback fn) {
     if (mounted) setState(fn);
+  }
+
+  /// Corrects who won or how: a wrong tap at the end of the match, or an
+  /// official decision taken later (DQB).
+  Future<void> _changeResult(Map<String, dynamic> event) async {
+    final saved = MatchResult.fromEvent(event);
+    final counts = event['punchCounts'] as Map<String, int>;
+    final result = await showMatchResultSheet(
+      context,
+      subtitle: 'Now: ${saved.text.isEmpty ? 'No result' : saved.text}',
+      blue: counts[DeviceConfig.blueBoxer] ?? 0,
+      red: counts[DeviceConfig.redBoxer] ?? 0,
+      walkover: saved.method == WinMethod.walkover,
+      changeFrom: saved,
+    );
+    if (result == null) return;
+    await dbHelper.updateEventResult(event['id'] as String, result);
+    // Only this card changes: loading the list again would scroll it to the top.
+    _safeSetState(() {
+      event['winner'] = result.winner;
+      event['winMethod'] = result.method?.code;
+    });
   }
 
   @override
@@ -123,6 +147,7 @@ class _MatchEventTypesScreenState
                             '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}:${date.second.toString().padLeft(2, '0')}';
                         final counts =
                             event['punchCounts'] as Map<String, int>?;
+                        final result = MatchResult.fromEvent(event);
 
                         return Card(
                           color: theme.cardColor,
@@ -150,13 +175,38 @@ class _MatchEventTypesScreenState
                                 ),
                               );
                             },
-                            title: Text(
-                              'Match Game played:',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                                color: theme.colorScheme.primary,
-                              ),
+                            title: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'Match Game played:',
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.bold,
+                                      color: theme.colorScheme.primary,
+                                    ),
+                                  ),
+                                ),
+                                OutlinedButton(
+                                  onPressed: () => _changeResult(event),
+                                  style: OutlinedButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(16),
+                                    ),
+                                    side: BorderSide(
+                                      color: theme.colorScheme.outline,
+                                    ),
+                                    foregroundColor: theme.colorScheme.primary,
+                                  ),
+                                  child: const Text(
+                                    'Change result',
+                                    style: TextStyle(fontSize: 14),
+                                  ),
+                                ),
+                              ],
                             ),
                             subtitle: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -183,8 +233,7 @@ class _MatchEventTypesScreenState
                                         ),
                                       ),
                                       TextSpan(
-                                        text:
-                                            "${event['winner'] ?? 'No winner yet'}",
+                                        text: result.text,
                                         style: TextStyle(
                                           color: theme.colorScheme.surfaceTint,
                                         ),
@@ -193,7 +242,9 @@ class _MatchEventTypesScreenState
                                   ),
                                 ),
                                 Text(
-                                  event['finishedAtRound'] == null
+                                  result.method == WinMethod.walkover
+                                      ? 'Finished: Not started'
+                                      : event['finishedAtRound'] == null
                                       ? 'Finished: —'
                                       : 'Finished: Round ${event['finishedAtRound']} of ${widget.match['rounds']} · Time ${event['totalTime']}',
                                   style: TextStyle(
