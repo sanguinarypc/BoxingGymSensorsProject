@@ -1,0 +1,27 @@
+flowchart TB
+    subgraph W["🥊 Αισθητήρες FSR"]
+        direction LR
+        B1["🔵 BlueBoxer<br/>ESP32-C6"]
+        R1["🔴 RedBoxer<br/>ESP32-C6"]
+    end
+    B1 -- "BLE" --> APP["📱 Box Sensors App<br/>Flutter · Riverpod"]
+    R1 -- "BLE" --> APP
+    APP <--> DB[("💾 SQLite")]
+    APP -- "BLE · JSON" --> UNO["📡 BoxerServer<br/>Arduino UNO R4 WiFi"]
+    APP -- "HTTP POST · Wi-Fi" --> WEB["🌐 Node.js / Express<br/>Live Dashboard"]
+    UNO -- "Wi-Fi" --> CLOUD["☁️ Arduino IoT Cloud<br/>Thing + Dashboard"]
+    CLOUD --> REM["📲 IoT Remote / Web"]
+    WEB --> BR["🖥️ Browser /<br/>οθόνη γυμναστηρίου"]
+
+    classDef blue fill:#1E3A5F,stroke:#60A5FA,color:#DBEAFE
+    classDef red fill:#4C1D24,stroke:#F87171,color:#FEE2E2
+    classDef app fill:#2E1F5E,stroke:#A78BFA,color:#EDE9FE
+    classDef cloud fill:#0F3D3A,stroke:#2DD4BF,color:#CCFBF1
+    classDef web fill:#4A2511,stroke:#FB923C,color:#FFEDD5
+    classDef db fill:#1F2937,stroke:#94A3B8,color:#F1F5F9
+    class B1 blue
+    class R1 red
+    class APP app
+    class UNO,CLOUD,REM cloud
+    class WEB,BR web
+    class DB db

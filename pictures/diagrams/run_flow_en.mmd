@@ -1,0 +1,17 @@
+flowchart TB
+    subgraph R1[" "]
+        direction LR
+        A["1️⃣ Power on<br/>BlueBoxer & RedBoxer"] --> B["2️⃣ Power on<br/>BoxerServer"] --> C["3️⃣ Connect from<br/>the app"]
+    end
+    subgraph R2[" "]
+        direction LR
+        D["4️⃣ Sensitivity &<br/>round settings"] --> E["5️⃣ Add Game →<br/>Start Game"] --> F["6️⃣ Live<br/>data"]
+    end
+    R1 --> R2
+
+    classDef step fill:#2E1F5E,stroke:#A78BFA,color:#EDE9FE
+    classDef live fill:#14361F,stroke:#4ADE80,color:#DCFCE7
+    class A,B,C,D,E step
+    class F live
+    style R1 fill:transparent,stroke:transparent
+    style R2 fill:transparent,stroke:transparent
