@@ -555,7 +555,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                                 theme: theme,
                                 onInsert: _showImportDatabaseDialog,
                               ),
-                              AndroidBatterySettingCard(),
+                              // iOS has no such setting.
+                              if (theme.platform == TargetPlatform.android)
+                                AndroidBatterySettingCard(),
                             ],
                           ),
                         ),
