@@ -34,6 +34,11 @@ final class FakeBle extends FlutterBluePlusPlatform {
   final _services = StreamController<BmDiscoverServicesResult>.broadcast();
 
   final _written = StreamController<BmCharacteristicData>.broadcast();
+  final _names = StreamController<BmNameChanged>.broadcast();
+
+  /// Devices whose system name is not the advertised one. An iPhone reads it
+  /// from the board after it connects: "Arduino" for the BoxerServer.
+  final systemNames = <String, String>{};
 
   final Map<String, List<Answer>> plan = {};
   final connects = <String>[];
@@ -69,6 +74,23 @@ final class FakeBle extends FlutterBluePlusPlatform {
       _services.stream;
   @override
   Stream<BmCharacteristicData> get onCharacteristicWritten => _written.stream;
+  @override
+  Stream<BmNameChanged> get onNameChanged => _names.stream;
+
+  /// The iPhone connected and read the board's own name.
+  void rename(String device, String systemName) {
+    systemNames[device] = systemName;
+    _names.add(BmNameChanged(
+      remoteId: DeviceIdentifier(_ids[device]!),
+      name: systemName,
+    ));
+  }
+
+  /// The device lost its power.
+  void drop(String device) => _state(
+        DeviceIdentifier(_ids[device]!),
+        BmConnectionStateEnum.disconnected,
+      );
 
   @override
   Future<bool> isSupported(BmIsSupportedRequest request) async => true;
@@ -90,7 +112,7 @@ final class FakeBle extends FlutterBluePlusPlatform {
             for (final e in _ids.entries)
               BmScanAdvertisement(
                 remoteId: DeviceIdentifier(e.value),
-                platformName: e.key,
+                platformName: systemNames[e.key] ?? e.key,
                 advName: e.key,
                 connectable: true,
                 txPowerLevel: null,
@@ -228,6 +250,7 @@ void main() {
     ble.discovered.clear();
     ble.connectsWhileScanning.clear();
     ble.writes.clear();
+    ble.systemNames.clear();
     SharedPreferences.setMockInitialValues({}); // BoxerServer on (default)
     manager = BluetoothManager();
   });
@@ -315,6 +338,44 @@ void main() {
       expect(manager.isDeviceConnected(n), isFalse, reason: n);
     }
     expect(ble.connects.length, before);
+  });
+
+  group('iPhone renames the BoxerServer to "Arduino" once connected', () {
+    test('It reconnects by itself after a power cut in a match', () async {
+      await manager.connectAllBoxerDevices();
+      manager.setMatchInProgress(true);
+      addTearDown(() => manager.setMatchInProgress(false));
+      ble.rename('BoxerServer', 'Arduino');
+      await pumpEventQueue();
+      ble.connects.clear();
+
+      ble.drop('BoxerServer');
+      await pumpEventQueue();
+      expect(manager.isDeviceConnected('BoxerServer'), isFalse);
+      await Future.delayed(const Duration(milliseconds: 1500));
+
+      expect(ble.connects, ['BoxerServer']);
+      expect(manager.isDeviceConnected('BoxerServer'), isTrue);
+    });
+
+    test('Connect all still finds it', () async {
+      ble.systemNames['BoxerServer'] = 'Arduino';
+
+      await manager.connectAllBoxerDevices();
+
+      expect(manager.isDeviceConnected('BoxerServer'), isTrue);
+    }, timeout: const Timeout(Duration(seconds: 40)));
+
+    test('Its own card still finds it, listed as BoxerServer', () async {
+      ble.systemNames['BoxerServer'] = 'Arduino';
+
+      await manager.startScan(timeout: const Duration(milliseconds: 100));
+      expect(manager.availableDevices, contains('BoxerServer'));
+      expect(manager.availableDevices, isNot(contains('Arduino')));
+      await manager.connectToDeviceByName('BoxerServer');
+
+      expect(manager.isDeviceConnected('BoxerServer'), isTrue);
+    });
   });
 
   group('Distance in meters switch in Settings (#17)', () {

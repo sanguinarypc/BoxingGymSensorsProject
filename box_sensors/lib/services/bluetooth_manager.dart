@@ -301,6 +301,11 @@ class BluetoothManager with ChangeNotifier {
   // Generates a consistent key for a BluetoothDevice, preferring its platform name
   // but falling back to remoteId if the name is empty or "unknown".
   String getDeviceKey(BluetoothDevice device) {
+    // A Boxer device goes by the name it advertises: once connected, an iPhone
+    // replaces the platform name with the one stored in the board, which is
+    // "Arduino" for the BoxerServer.
+    final advName = device.advName.trim();
+    if (isBoxerDevice(advName)) return advName;
     final platformName = device.platformName
         .trim(); // Gets and trims the advertised name.
     if (platformName.isEmpty || platformName.toLowerCase() == 'unknown') {
@@ -422,9 +427,7 @@ class BluetoothManager with ChangeNotifier {
           // Process each scan result.
           final device = r.device;
           // Determine device display name (platform name or remote ID if name is empty).
-          final displayName = device.platformName.trim().isNotEmpty
-              ? device.platformName.trim()
-              : device.remoteId.toString();
+          final displayName = getDeviceKey(device);
 
           // Apply name filter if a keyword is provided.
           if (filterKeyword.isNotEmpty &&
@@ -720,8 +723,7 @@ class BluetoothManager with ChangeNotifier {
     final subscription = FlutterBluePlus.scanResults.listen((results) {
       for (final r in results) {
         // Iterate through each scan result.
-        final name = r.device.platformName
-            .trim(); // Gets the trimmed device name.
+        final name = getDeviceKey(r.device); // Gets the device name.
         // Skips if the device is not a target device or is already connected.
         if (!targetDevices.contains(name) ||
             isDeviceConnected(name) ||
