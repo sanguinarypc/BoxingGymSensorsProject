@@ -7,7 +7,8 @@ import 'dart:io'
         Platform; // Used to check the current operating system platform (e.g., Android, iOS).
 import 'dart:math'; // Provides mathematical functions like pow (for power).
 
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kDebugMode, visibleForTesting;
 import 'package:flutter/widgets.dart'; // For WidgetsBinding and AppLifecycleState
 import 'package:flutter_blue_plus/flutter_blue_plus.dart'; // Main library for Bluetooth Low Energy (BLE) interactions.
 import 'package:box_sensors/state/timer_state.dart'; // Custom class for managing timer states within the application.
@@ -850,7 +851,10 @@ class BluetoothManager with ChangeNotifier {
     if (!_reconnecting.add(deviceKey)) return;
     const idleDelays = [1, 2, 4, 8, 15, 30, 30, 30]; // seconds
     var attempt = 0;
+    final isServer = deviceKey == DeviceConfig.boxerServer;
     try {
+      // Android may still hold the request that connected it last time.
+      if (isServer) await _releaseLink(device);
       while (true) {
         final inMatch = _matchInProgress;
         if (!inMatch && attempt >= idleDelays.length) {
@@ -871,10 +875,27 @@ class BluetoothManager with ChangeNotifier {
                 AppLifecycleState.resumed) {
           continue;
         }
+        // A tapped connect is running: two requests at once block each other.
+        if (isServer && _connecting.contains(deviceKey)) continue;
         attempt++;
         debugPrint(
           "Reconnect attempt $attempt to $deviceKey${inMatch ? ' (match)' : ''}...",
         );
+        if (isServer) {
+          final wait = _boxerServerWait = _waitForBoxerServer(
+            device,
+            autoConnect: attempt.isOdd,
+          );
+          try {
+            if (!await wait) {
+              debugPrint("Stopped waiting for $deviceKey.");
+              return;
+            }
+          } finally {
+            _boxerServerWait = null;
+          }
+          if (!device.isConnected) continue; // not linked: ask again
+        }
         await connectToDevice(device);
         if (connectedBluetoothDevices[deviceKey] != null) {
           debugPrint("Reconnected to $deviceKey after $attempt attempt(s).");
@@ -919,6 +940,86 @@ class BluetoothManager with ChangeNotifier {
     }
   }
 
+  // The open request for a BoxerServer that is away, if any.
+  Future<bool>? _boxerServerWait;
+
+  /// Asks the phone once for the BoxerServer and leaves the request open until
+  /// the board is back: it takes 32-37 s to start. A request cancelled every
+  /// 5 s can be cancelled just as the board answers; Android then keeps a link
+  /// that no app owns and never links the board again until its Bluetooth is
+  /// turned off and on (Honor, 26/12/2026).
+  /// It is also outside [_connectChain], so the sensors never wait for it.
+  /// On Android [autoConnect] is the way meant for a device that comes back,
+  /// but some phones refuse it or never link (flutter_blue_plus #921, #1309):
+  /// so it takes turns with a direct request, which Android ends after 30 s.
+  /// True = linked, or this request ended and another one is due.
+  /// False = no longer wanted; outside a match it waits 2 minutes.
+  Future<bool> _waitForBoxerServer(
+    BluetoothDevice device, {
+    required bool autoConnect,
+  }) async {
+    if (device.isConnected) return true; // the phone linked it by itself
+    // The answer: the first change after the current state, "disconnected".
+    final answer = device.connectionState.skip(1).first;
+    // An iPhone keeps a direct request open for as long as it is asked to.
+    final auto =
+        autoConnect && defaultTargetPlatform == TargetPlatform.android;
+    final request = device.connect(
+      license: License.nonprofit,
+      autoConnect: auto, // returns at once
+      mtu: null, // asked by connectToDevice, once linked
+      timeout: const Duration(days: 1),
+    );
+    final answered = (auto ? request.then((_) => answer) : request)
+        .then((_) => true)
+        .catchError((Object e) {
+          debugPrint("BoxerServer request ended: $e");
+          return true;
+        });
+    var idleSeconds = 0;
+    final asked = Stopwatch()..start();
+    while (true) {
+      final isAnswered = await Future.any([
+        answered,
+        Future.delayed(const Duration(seconds: 1), () => false),
+      ]);
+      if (isAnswered) {
+        if (!device.isConnected) await _releaseLink(device);
+        return true;
+      }
+      if (_matchInProgress) {
+        idleSeconds = 0;
+      } else if (WidgetsBinding.instance.lifecycleState ==
+          AppLifecycleState.resumed) {
+        idleSeconds++;
+      }
+      if (_disposed ||
+          !_shouldAutoReconnect ||
+          !_boxerServerEnabled ||
+          idleSeconds >= 120) {
+        await _releaseLink(device); // withdraw the request
+        return false;
+      }
+      if (auto && asked.elapsed >= autoConnectLimit) {
+        await _releaseLink(device);
+        return true;
+      }
+    }
+  }
+
+  /// Longer than the BoxerServer needs to start (about 40 s).
+  @visibleForTesting
+  static Duration autoConnectLimit = const Duration(seconds: 90);
+
+  /// Ends a link or an open connect request; harmless when there is none.
+  Future<void> _releaseLink(BluetoothDevice device) async {
+    try {
+      await device.disconnect(queue: false);
+    } catch (e) {
+      debugPrint("Error disconnecting ${getDeviceKey(device)}: $e");
+    }
+  }
+
   // Devices with a connect in progress: scan results arrive many times a
   // second, so one device must never be connected twice at once (#18).
   final Set<String> _connecting = {};
@@ -926,6 +1027,13 @@ class BluetoothManager with ChangeNotifier {
   /// Connect to a device (one connect at a time per device).
   Future<void> connectToDevice(BluetoothDevice device) async {
     final deviceKey = getDeviceKey(device);
+    // The BoxerServer is already asked for: a second request, with its 5 s
+    // limit, would cancel the open one.
+    final wait = _boxerServerWait;
+    if (deviceKey == DeviceConfig.boxerServer && wait != null) {
+      await wait.timeout(const Duration(seconds: 5), onTimeout: () => false);
+      return;
+    }
     if (!_connecting.add(deviceKey)) return; // already connecting
     try {
       await _connectToDevice(device);
@@ -939,6 +1047,8 @@ class BluetoothManager with ChangeNotifier {
   Future<void> _connectChain = Future.value();
 
   Future<void> _connectOneAtATime(BluetoothDevice device) {
+    // Already linked (_waitForBoxerServer): only its MTU is left to ask.
+    if (device.isConnected) return device.connect(license: License.nonprofit);
     final next = _connectChain.then(
       (_) => device.connect(
         license: License.nonprofit,
@@ -1075,9 +1185,20 @@ class BluetoothManager with ChangeNotifier {
           }
         }
       }
-      await discoverServices(
-        deviceKey,
-      ); // Discovers services and characteristics on the connected device.
+      // Discovers services and characteristics on the connected device.
+      if (!await discoverServices(deviceKey)) {
+        // Linked but it does not answer, e.g. a board still starting: shown
+        // connected it would get no data, so connect again.
+        debugPrint("$deviceKey does not answer: disconnecting to try again.");
+        await _releaseLink(device);
+        connectedBluetoothDevices[deviceKey] = null;
+        _updateDeviceConnectionStatus(deviceKey, false);
+        // Android drops the radio link about 4 s after this; connecting sooner
+        // joins the same bad link again (flutter_blue_plus #1342).
+        if (defaultTargetPlatform == TargetPlatform.android) {
+          await Future.delayed(const Duration(seconds: 5));
+        }
+      }
     } catch (e, stackTrace) {
       // Handles general connection errors.
       debugPrint(
@@ -1092,6 +1213,8 @@ class BluetoothManager with ChangeNotifier {
         e,
         stackTrace: stackTrace,
       ); // Reports error to Sentry.
+      // Linked, but the MTU was not answered: do not leave the link behind.
+      if (device.isConnected) await _releaseLink(device);
     }
   }
 
@@ -1136,10 +1259,11 @@ class BluetoothManager with ChangeNotifier {
   /// notifiable characteristics.
   // Discovers the services of the device that just connected, and only that
   // one, so a device is never skipped while another is being discovered (#18).
-  Future<void> discoverServices(String deviceName) async {
+  // False = it has no services or failed to answer.
+  Future<bool> discoverServices(String deviceName) async {
     if (!_discoveringServices.add(deviceName)) {
       debugPrint("⏳ Service discovery for $deviceName already in progress.");
-      return;
+      return true;
     }
     debugPrint("🔄 discoverServices($deviceName) called");
     try {
@@ -1148,7 +1272,7 @@ class BluetoothManager with ChangeNotifier {
       if (connectedDevice == null) {
         // Skips if device object is null.
         debugPrint("⚠️ Device $deviceName is null. Skipping.");
-        return;
+        return false;
       }
       debugPrint("🔍 Discovering services for device: $deviceName");
       try {
@@ -1206,6 +1330,7 @@ class BluetoothManager with ChangeNotifier {
             }
           }
         }
+        return servicesList.isNotEmpty;
       } catch (e, stackTrace) {
         // Handles errors during service discovery for a specific device.
         debugPrint("❌ Error discovering services for $deviceName: $e");
@@ -1213,6 +1338,7 @@ class BluetoothManager with ChangeNotifier {
           e,
           stackTrace: stackTrace,
         ); // Reports error to Sentry.
+        return false;
       }
     } finally {
       _discoveringServices.remove(deviceName);

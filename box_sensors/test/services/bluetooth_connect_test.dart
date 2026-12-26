@@ -42,6 +42,14 @@ final class FakeBle extends FlutterBluePlusPlatform {
 
   final Map<String, List<Answer>> plan = {};
   final connects = <String>[];
+  /// Connect requests the phone keeps open by itself (autoConnect).
+  final autoConnects = <String>[];
+  /// Connect requests cancelled before the device answered.
+  final cancelled = <String>[];
+  /// Devices that connect but show no services, as a board still starting.
+  final noServices = <String>{};
+  final _up = <String>{};
+  final _pending = <String>{};
   /// Devices whose services the phone read (only then can it get data).
   final discovered = <String>[];
   /// Every command written to a device, as (device, text).
@@ -54,13 +62,24 @@ final class FakeBle extends FlutterBluePlusPlatform {
   String _name(DeviceIdentifier id) =>
       _ids.entries.firstWhere((e) => e.value == id.str).key;
 
-  void _state(DeviceIdentifier id, BmConnectionStateEnum s, [int code = 0]) =>
-      _conn.add(BmConnectionStateResponse(
-        remoteId: id,
-        connectionState: s,
-        disconnectReasonCode: code,
-        disconnectReasonString: code == 0 ? null : 'GATT_ERROR',
-      ));
+  void _state(DeviceIdentifier id, BmConnectionStateEnum s, [int code = 0]) {
+    _pending.remove(_name(id));
+    s == BmConnectionStateEnum.connected
+        ? _up.add(_name(id))
+        : _up.remove(_name(id));
+    _conn.add(BmConnectionStateResponse(
+      remoteId: id,
+      connectionState: s,
+      disconnectReasonCode: code,
+      disconnectReasonString: code == 0 ? null : 'GATT_ERROR',
+    ));
+  }
+
+  /// The device has power again: an open connect request is answered.
+  void comeBack(String device) {
+    if (!_pending.contains(device)) return;
+    _state(DeviceIdentifier(_ids[device]!), BmConnectionStateEnum.connected);
+  }
 
   @override
   Stream<BmBluetoothAdapterState> get onAdapterStateChanged => _adapter.stream;
@@ -141,7 +160,10 @@ final class FakeBle extends FlutterBluePlusPlatform {
   @override
   Future<bool> connect(BmConnectRequest request) async {
     final name = _name(request.remoteId);
+    if (_up.contains(name)) return false; // already connected
     connects.add(name);
+    _pending.add(name);
+    if (request.autoConnect) autoConnects.add(name);
     if (scanning) connectsWhileScanning.add(name);
     final answers = plan[name];
     final answer =
@@ -162,6 +184,9 @@ final class FakeBle extends FlutterBluePlusPlatform {
 
   @override
   Future<bool> disconnect(BmDisconnectRequest request) async {
+    final name = _name(request.remoteId);
+    if (_pending.contains(name)) cancelled.add(name);
+    if (!_pending.contains(name) && !_up.contains(name)) return false;
     _state(request.remoteId, BmConnectionStateEnum.disconnected);
     return true;
   }
@@ -178,6 +203,7 @@ final class FakeBle extends FlutterBluePlusPlatform {
       _services.add(BmDiscoverServicesResult(
         remoteId: request.remoteId,
         services: [
+          if (!noServices.contains(_name(request.remoteId)))
           BmBluetoothService(
             remoteId: request.remoteId,
             primaryServiceUuid: null,
@@ -241,6 +267,8 @@ void main() {
   // streams only once, the first time it is used.
   final ble = FakeBle();
   FlutterBluePlusPlatform.instance = ble;
+  // As main.dart: an open request to one device never holds the others.
+  FlutterBluePlus.setOperationQueueMode(OperationQueueMode.perDevice);
   late BluetoothManager manager;
   const all = ['BlueBoxer', 'RedBoxer', 'BoxerServer'];
 
@@ -251,6 +279,9 @@ void main() {
     ble.connectsWhileScanning.clear();
     ble.writes.clear();
     ble.systemNames.clear();
+    ble.autoConnects.clear();
+    ble.cancelled.clear();
+    ble.noServices.clear();
     SharedPreferences.setMockInitialValues({}); // BoxerServer on (default)
     manager = BluetoothManager();
   });
@@ -258,6 +289,10 @@ void main() {
   tearDown(() async {
     if (FlutterBluePlus.isScanningNow) await FlutterBluePlus.stopScan();
     await manager.disconnectAllDevices();
+    // An open BoxerServer request is withdrawn within a second.
+    for (var i = 0; i < 60 && ble._pending.isNotEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
   });
 
   test('Connect all connects the three devices, after the scan stops', () async {
@@ -376,6 +411,144 @@ void main() {
 
       expect(manager.isDeviceConnected('BoxerServer'), isTrue);
     });
+  });
+
+  // 26/12/2026, Honor: the app cancelled its connect to the BoxerServer every
+  // 5 s, once at the very moment the board answered. The phone kept a link
+  // nobody owned and did not link the board again until its Bluetooth was
+  // turned off and on.
+  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    group('BoxerServer away in a match, ${platform.name}', () {
+      const away = Duration(milliseconds: 8000); // past the old 5 s limit
+
+      Future<bool> connected(String name, {int seconds = 5}) async {
+        for (var i = 0; i < seconds * 20; i++) {
+          if (manager.isDeviceConnected(name)) return true;
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+        return false;
+      }
+
+      setUp(() async {
+        debugDefaultTargetPlatformOverride = platform;
+        await manager.connectAllBoxerDevices();
+        manager.setMatchInProgress(true);
+        ble.connects.clear();
+      });
+      tearDown(() {
+        manager.setMatchInProgress(false);
+        debugDefaultTargetPlatformOverride = null;
+      });
+
+      test('One request stays open, never cancelled, until it is back',
+          () async {
+        ble.plan['BoxerServer'] = [Answer.timeout];
+        ble.drop('BoxerServer');
+        await Future<void>.delayed(away);
+
+        expect(ble.connects, ['BoxerServer']);
+        expect(ble.cancelled, isEmpty);
+        expect(ble.autoConnects,
+            platform == TargetPlatform.android ? ['BoxerServer'] : isEmpty);
+
+        ble.comeBack('BoxerServer');
+        expect(await connected('BoxerServer'), isTrue);
+
+        // A second power cut in the same match. On Android the request of the
+        // first time may still be in force and is replaced: two answers.
+        ble.plan['BoxerServer'] = [Answer.timeout, Answer.timeout];
+        ble.drop('BoxerServer');
+        await Future<void>.delayed(const Duration(seconds: 2));
+        expect(manager.isDeviceConnected('BoxerServer'), isFalse);
+        ble.comeBack('BoxerServer');
+        expect(await connected('BoxerServer'), isTrue);
+      }, timeout: const Timeout(Duration(seconds: 40)));
+
+      test('RedBoxer reconnects at once meanwhile', () async {
+        ble.plan['BoxerServer'] = [Answer.timeout];
+        ble.drop('BoxerServer');
+        await Future<void>.delayed(const Duration(milliseconds: 1500));
+        ble.drop('RedBoxer');
+        await Future<void>.delayed(const Duration(milliseconds: 1500));
+        expect(manager.isDeviceConnected('RedBoxer'), isTrue);
+        expect(manager.isDeviceConnected('BoxerServer'), isFalse);
+      });
+
+      test('Its own card tapped meanwhile does not cancel the request',
+          () async {
+        ble.plan['BoxerServer'] = [Answer.timeout];
+        ble.drop('BoxerServer');
+        await Future<void>.delayed(const Duration(milliseconds: 1500));
+        final tap = manager.connectToDeviceByName('BoxerServer');
+        await Future<void>.delayed(const Duration(seconds: 6));
+        ble.comeBack('BoxerServer');
+        await tap;
+        expect(await connected('BoxerServer'), isTrue);
+        expect(ble.cancelled, isEmpty);
+      }, timeout: const Timeout(Duration(seconds: 40)));
+
+      test('Connect all at the moment it drops: all three connect', () async {
+        // The tapped connect waits behind BlueBoxer (5 s) when the BoxerServer
+        // is due for its own reconnect.
+        ble.plan['BlueBoxer'] = [Answer.timeout];
+        ble.drop('BlueBoxer');
+        await Future<void>.delayed(const Duration(milliseconds: 1100));
+        ble.drop('BoxerServer');
+        await manager.connectAllBoxerDevices();
+        for (final n in all) {
+          expect(await connected(n, seconds: 8), isTrue, reason: n);
+        }
+      }, timeout: const Timeout(Duration(seconds: 50)));
+
+      test('Turned off in Settings: the request is withdrawn', () async {
+        ble.plan['BoxerServer'] = [Answer.timeout];
+        ble.drop('BoxerServer');
+        await Future<void>.delayed(const Duration(milliseconds: 1500));
+        expect(ble.connects, ['BoxerServer']);
+        await manager.setBoxerServerEnabled(false);
+        await Future<void>.delayed(const Duration(milliseconds: 2500));
+        expect(ble.cancelled, ['BoxerServer']);
+        ble.comeBack('BoxerServer');
+        await Future<void>.delayed(const Duration(milliseconds: 1500));
+        expect(manager.isDeviceConnected('BoxerServer'), isFalse);
+        expect(ble.connects, ['BoxerServer']);
+      });
+
+      test('Request refused by the phone: asked again', () async {
+        ble.plan['BoxerServer'] = [Answer.gatt133];
+        ble.drop('BoxerServer');
+        expect(await Future<bool>.delayed(const Duration(milliseconds: 100),
+            () => manager.isDeviceConnected('BoxerServer')), isFalse);
+        expect(await connected('BoxerServer'), isTrue);
+        expect(ble.connects.length, greaterThan(1));
+      });
+
+      test('Back but with no services: dropped and connected again',
+          () async {
+        ble.noServices.add('BoxerServer');
+        ble.drop('BoxerServer');
+        await Future<void>.delayed(const Duration(milliseconds: 1600));
+        expect(manager.isDeviceConnected('BoxerServer'), isFalse);
+        ble.noServices.clear(); // it has finished starting
+        expect(await connected('BoxerServer', seconds: 10), isTrue);
+        expect(ble.connects.length, greaterThan(1));
+      });
+    });
+  }
+
+  test('A phone where autoConnect never links: a direct request does',
+      () async {
+    BluetoothManager.autoConnectLimit = const Duration(seconds: 2);
+    addTearDown(() =>
+        BluetoothManager.autoConnectLimit = const Duration(seconds: 90));
+    await manager.connectAllBoxerDevices();
+    manager.setMatchInProgress(true);
+    ble.plan['BoxerServer'] = [Answer.timeout]; // the autoConnect one
+    ble.drop('BoxerServer');
+    await Future<void>.delayed(const Duration(seconds: 6));
+    expect(manager.isDeviceConnected('BoxerServer'), isTrue);
+    expect(ble.autoConnects, ['BoxerServer']);
+    manager.setMatchInProgress(false);
   });
 
   group('Distance in meters switch in Settings (#17)', () {
