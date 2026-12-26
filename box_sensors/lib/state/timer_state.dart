@@ -10,6 +10,16 @@ import 'package:box_sensors/utils/device_config.dart';
 enum MatchState { notStarted, running, breakTime, paused, ended }
 
 class TimerState with ChangeNotifier {
+  TimerState({int Function()? nowMs})
+    : _nowMs = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch);
+
+  /// The phone's clock. The countdown is worked out from it, not counted
+  /// tick by tick: iOS stops the ticks while the app is suspended, and a
+  /// counter would fall behind by that much (#33).
+  final int Function() _nowMs;
+  int _phaseStart = 0; // when this round or break began
+  int _lastTick = 0;
+
   int _countdown = 0;
   int _round = 1;
   int roundTime = 0;
@@ -194,24 +204,53 @@ class TimerState with ChangeNotifier {
         _isPauseButtonDisabled = false;
         notifyListeners();
 
-        _timer?.cancel();
-        _timer = Timer.periodic(const Duration(seconds: 1), (t) {
-          _safeCall(() {
-            if (_countdown > 0) {
-              _countdown--;
-              if (_countdown <= 10) _playSound();
-              notifyListeners();
-            } else {
-              t.cancel();
-              if (_round < rounds) {
-                _startBreak();
-              } else {
-                _safeCallAsync(_endMatch);
-              }
-            }
-          });
-        });
+        _runClock();
       });
+
+  /// Runs the clock of a round or a break that began at [startedAt] (now if
+  /// left out).
+  void _runClock({int? startedAt}) {
+    _lastTick = _nowMs();
+    _phaseStart = startedAt ?? _lastTick;
+    _scheduleTick();
+  }
+
+  int get _phaseLength =>
+      _matchState == MatchState.breakTime ? breakTime : roundTime;
+
+  /// The next tick comes when the phase is a whole second older, so small
+  /// delays do not add up.
+  void _scheduleTick() {
+    _timer?.cancel();
+    final elapsed = _lastTick - _phaseStart;
+    final next = ((elapsed / 1000).round() + 1) * 1000;
+    _timer = Timer(
+      Duration(milliseconds: next - elapsed),
+      () => _safeCall(_tick),
+    );
+  }
+
+  void _tick() {
+    final now = _nowMs();
+    // The phone's clock was set back: this tick counts as one second.
+    if (now < _lastTick) _phaseStart += now - _lastTick - 1000;
+    _lastTick = now;
+    final left = _phaseLength - ((now - _phaseStart) / 1000).round();
+    if (left >= 0) {
+      _countdown = left;
+      if (_countdown <= 10) _playSound();
+      _scheduleTick();
+    } else if (_matchState == MatchState.breakTime) {
+      _round++;
+      _startRound();
+    } else if (_round < rounds) {
+      // The break began when the round ended, even if the app slept then.
+      _startBreak(_phaseStart + (roundTime + 1) * 1000);
+    } else {
+      _safeCallAsync(_endMatch);
+    }
+    notifyListeners();
+  }
 
   void _startRound() => _safeCallAsync(() async {
     _countdown = roundTime;
@@ -236,27 +275,13 @@ class TimerState with ChangeNotifier {
       timestamp: _formatSystemTime(0),
     );
 
-    _timer = Timer.periodic(const Duration(seconds: 1), (t) {
-      _safeCall(() {
-        if (_countdown > 0) {
-          _countdown--;
-          if (_countdown <= 10) _playSound();
-          notifyListeners();
-        } else {
-          t.cancel();
-          if (_round < rounds) {
-            _startBreak();
-          } else {
-            _safeCallAsync(_endMatch);
-          }
-        }
-      });
-    });
+    _runClock();
   });
 
   // Starts a break period between rounds.
-  void _startBreak() => _safeCall(() {
-    _countdown = breakTime;
+  void _startBreak(int startedAt) => _safeCall(() {
+    final passed = ((_nowMs() - startedAt) / 1000).round();
+    _countdown = (breakTime - passed).clamp(0, breakTime);
     _matchState = MatchState.breakTime;
     _matchState = MatchState.breakTime;
     _bluetoothManager.sendSystemEvent(
@@ -264,24 +289,7 @@ class TimerState with ChangeNotifier {
       "RoundEnd",
       timestamp: _formatSystemTime(roundTime),  // timestamp: _formatSystemTime(0),
     );
-    _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      _safeCall(() {
-        if (_countdown > 0) {
-          _countdown--;
-          if (_countdown <= 10) _playSound();
-        } else {
-          _round++;
-          if (_round <= rounds) {
-            _startRound();
-          } else {
-            _round--;
-            _safeCallAsync(_endMatch);
-          }
-        }
-        notifyListeners();
-      });
-    });
+    _runClock(startedAt: startedAt);
   });
 
   /// Ends the match.
@@ -382,28 +390,9 @@ class TimerState with ChangeNotifier {
       _isPauseButtonDisabled = false;
       _isResumeButtonDisabled = true;
 
-      _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-        _safeCall(() {
-          if (_countdown > 0) {
-            _countdown--;
-            if (_countdown <= 10) _playSound();
-          } else {
-            if (_matchState == MatchState.breakTime) {
-              _round++;
-              if (_round <= rounds) {
-                _startRound();
-              } else {
-                _safeCallAsync(_endMatch);
-              }
-            } else if (_round < rounds) {
-              _startBreak();
-            } else {
-              _safeCallAsync(_endMatch);
-            }
-          }
-          notifyListeners();
-        });
-      });
+      // On from the second it was paused at.
+      final elapsed = _phaseLength - _countdown;
+      _runClock(startedAt: _nowMs() - elapsed * 1000);
     }
   });
 

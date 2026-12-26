@@ -66,6 +66,9 @@ class RoundSync {
     return message;
   }
 
+  /// The match is paused, in a round or in its break.
+  bool get isPaused => _pausedAt != null;
+
   /// A round runs that a sensor can still join: started, not ended, not in
   /// the break, more than a second left (paused counts as running).
   bool get canJoin => _elapsedToJoin() != null;

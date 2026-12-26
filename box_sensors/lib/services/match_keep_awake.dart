@@ -3,37 +3,38 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-/// iPhone only: keeps the match clock running while the app is in the
+/// iPhone only: keeps a running match going while the app is in the
 /// background (#33).
 ///
-/// iOS suspends a background app about 10 seconds after its last Bluetooth
-/// event, and the clock stops with it. Punches are such events; only a quiet
-/// spell (a break, a slow round) needs help. So after [quietSeconds] with
-/// nothing heard, one connected device's signal strength is read: the phone
-/// answers from its own Bluetooth chip, nothing is sent to the sensor.
+/// iOS suspends a background app about 10 seconds after the last message
+/// from a Bluetooth device, and then the next round would start late. Punches
+/// are such messages; a quiet spell (a break, a slow round) has none. So after
+/// [quietSeconds] with nothing heard, one sensor is asked for the punches the
+/// phone may have missed, and its answer is the message. (Reading the signal
+/// strength is not enough: tried on 26/12/2026, the app was suspended.)
 ///
 /// On Android nothing here ever starts.
 class MatchKeepAwake {
   MatchKeepAwake({
     required this.needed,
     required this.connected,
-    required this.readSignal,
+    required this.ask,
   });
 
-  /// True while the app is in the background and the match clock is running.
+  /// True while the app is in the background and the match is not paused.
   final bool Function() needed;
-
-  /// The connected devices, the one to ask first in front.
   final Iterable<String> Function() connected;
-  final Future<void> Function(String device) readSignal;
 
-  /// Leaves time for two more tries before iOS suspends the app.
+  /// Sends the question; the answer comes to [heard].
+  final Future<void> Function(String device) ask;
+
+  /// Leaves time to ask again before iOS suspends the app.
   static const quietSeconds = 3;
 
   Timer? _timer;
   int _quiet = 0;
-  final Set<String> _waiting = {}; // asked, no answer yet
-  final Set<String> _failed = {}; // did not answer in this quiet spell
+  final Set<String> _asked = {}; // in this quiet spell
+  final Set<String> _sending = {}; // the question has not left yet
 
   void start() {
     if (defaultTargetPlatform != TargetPlatform.iOS) return;
@@ -50,28 +51,28 @@ class MatchKeepAwake {
   /// A device sent something: the app stays awake by itself.
   void heard() {
     _quiet = 0;
-    _failed.clear();
+    _asked.clear();
   }
 
   void _tick() {
     _quiet++;
     if (_quiet < quietSeconds || !needed()) return;
-    final free = connected().where((d) => !_waiting.contains(d)).toList();
+    final free = connected().where((d) => !_sending.contains(d)).toList();
     if (free.isEmpty) return;
-    if (free.every(_failed.contains)) _failed.clear();
-    unawaited(_ask(free.firstWhere((d) => !_failed.contains(d))));
+    // No answer within a second: the other sensor is asked, then again.
+    if (free.every(_asked.contains)) _asked.clear();
+    unawaited(_send(free.firstWhere((d) => !_asked.contains(d))));
   }
 
-  Future<void> _ask(String device) async {
-    _waiting.add(device);
+  Future<void> _send(String device) async {
+    _asked.add(device);
+    _sending.add(device);
     try {
-      await readSignal(device);
-      heard();
+      await ask(device);
     } catch (e) {
-      debugPrint("Keep awake: no signal reading from $device: $e");
-      _failed.add(device); // the next second another device is asked
+      debugPrint("Keep awake: could not ask $device: $e");
     } finally {
-      _waiting.remove(device);
+      _sending.remove(device);
     }
   }
 }

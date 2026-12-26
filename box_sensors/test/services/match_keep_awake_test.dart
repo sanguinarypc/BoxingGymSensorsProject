@@ -1,5 +1,5 @@
 // The match clock in the background on iPhone (#33): a quiet spell is broken
-// by reading a device's signal; Android never does it.
+// by a question to a sensor, which answers; Android never does it.
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -15,13 +15,13 @@ void main() {
 
   setUp(() {
     asked = [];
-    devices = ['BoxerServer', 'BlueBoxer', 'RedBoxer'];
+    devices = ['BlueBoxer', 'RedBoxer'];
     needed = true;
-    answer = (_) async {};
+    answer = (_) async => keep.heard();
     keep = MatchKeepAwake(
       needed: () => needed,
       connected: () => devices,
-      readSignal: (d) {
+      ask: (d) {
         asked.add(d);
         return answer(d);
       },
@@ -54,10 +54,10 @@ void main() {
     expect(asked, isEmpty);
   });
 
-  on(TargetPlatform.iOS, 'iPhone, quiet 2-minute break: every 3 s, '
-      'BoxerServer only', (tester) async {
+  on(TargetPlatform.iOS, 'iPhone, quiet 2-minute break: every 3 s',
+      (tester) async {
     await seconds(tester, 120);
-    expect(asked, List.filled(40, 'BoxerServer'));
+    expect(asked, List.filled(40, 'BlueBoxer'));
   });
 
   on(TargetPlatform.iOS, 'Punches keep coming: never asks', (tester) async {
@@ -75,32 +75,34 @@ void main() {
     expect(asked, isEmpty);
     needed = true;
     await seconds(tester, 1);
-    expect(asked, ['BoxerServer']);
+    expect(asked, ['BlueBoxer']);
   });
 
-  on(TargetPlatform.iOS, 'A device that fails: the next one, a second later',
+  on(TargetPlatform.iOS, 'No answer: the other sensor a second later, and on',
       (tester) async {
-    answer = (d) async => d == 'BoxerServer' ? throw 'off' : null;
-    await seconds(tester, 4);
-    expect(asked, ['BoxerServer', 'BlueBoxer']);
+    answer = (_) async {}; // sent, but nothing comes back
+    await seconds(tester, 6);
+    expect(asked, ['BlueBoxer', 'RedBoxer', 'BlueBoxer', 'RedBoxer']);
   });
 
-  on(TargetPlatform.iOS, 'A device that hangs is not asked twice meanwhile',
-      (tester) async {
-    devices = ['BoxerServer'];
-    answer = (_) => Completer<void>().future;
-    await seconds(tester, 20);
-    expect(asked, ['BoxerServer']);
-  });
-
-  on(TargetPlatform.iOS, 'All fail: keeps trying; none connected: no error',
+  on(TargetPlatform.iOS, 'A question that cannot be sent: same',
       (tester) async {
     answer = (_) async => throw 'off';
-    await seconds(tester, 8);
-    expect(asked, [...devices, ...devices]);
+    await seconds(tester, 4);
+    expect(asked, ['BlueBoxer', 'RedBoxer']);
+  });
+
+  on(TargetPlatform.iOS, 'A question still being sent is not sent again',
+      (tester) async {
+    answer = (_) => Completer<void>().future;
+    await seconds(tester, 20);
+    expect(asked, ['BlueBoxer', 'RedBoxer']);
+  });
+
+  on(TargetPlatform.iOS, 'No sensor connected: no error', (tester) async {
     devices = [];
     await seconds(tester, 5);
-    expect(asked, hasLength(6));
+    expect(asked, isEmpty);
   });
 
   on(TargetPlatform.iOS, 'Match over: stops', (tester) async {

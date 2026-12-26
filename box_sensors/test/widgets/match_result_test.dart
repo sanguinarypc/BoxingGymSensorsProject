@@ -135,7 +135,12 @@ void main() {
     };
     db = FakeDb();
     bluetooth = RecordingBluetooth();
-    timer = TimerState();
+    // The tests' own clock: it moves with tester.pump.
+    timer = TimerState(
+      nowMs: () => TestWidgetsFlutterBinding.instance.clock
+          .now()
+          .millisecondsSinceEpoch,
+    );
   });
 
   Future<void> show(

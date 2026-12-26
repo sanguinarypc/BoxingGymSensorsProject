@@ -41,9 +41,6 @@ final class FakeBle extends FlutterBluePlusPlatform {
   final discovered = <String>[];
   /// Every command written to a device, as (device, text).
   final writes = <(String, String)>[];
-  /// Devices whose signal strength was read.
-  final rssiReads = <String>[];
-  final _rssi = StreamController<BmReadRssiResult>.broadcast();
   final connectsWhileScanning = <String>[];
   /// The settings of every scan the phone was asked to start.
   final scans = <BmScanSettings>[];
@@ -192,22 +189,6 @@ final class FakeBle extends FlutterBluePlusPlatform {
         errorString: '',
       ));
     });
-    return true;
-  }
-
-  @override
-  Stream<BmReadRssiResult> get onReadRssi => _rssi.stream;
-
-  @override
-  Future<bool> readRssi(BmReadRssiRequest request) async {
-    rssiReads.add(_name(request.remoteId));
-    Timer(const Duration(milliseconds: 5), () => _rssi.add(BmReadRssiResult(
-      remoteId: request.remoteId,
-      rssi: -50,
-      success: true,
-      errorCode: 0,
-      errorString: '',
-    )));
     return true;
   }
 
@@ -445,22 +426,50 @@ void main() {
   for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
     test('Match in the background, quiet, on ${platform.name}', () async {
       final binding = TestWidgetsFlutterBinding.instance;
+      final ios = platform == TargetPlatform.iOS;
+      List<(String, String)> asked() =>
+          ble.writes.where((w) => w.$2.contains('Resend')).toList();
+      Future<void> wait(int ms) =>
+          Future<void>.delayed(Duration(milliseconds: ms));
       debugDefaultTargetPlatformOverride = platform;
       try {
         await manager.connectAllBoxerDevices();
-        ble.rssiReads.clear();
         manager.setMatchInProgress(true);
-        await Future<void>.delayed(const Duration(milliseconds: 4500));
-        expect(ble.rssiReads, isEmpty, reason: 'on screen');
+        await manager.sendMessageToAllConnectedDevices(
+          '{"RoundStatusCommand":{"Command":1}}',
+        );
+        manager.receiveForTest('BlueBoxer', '{"RoundState":"Started"}');
+        manager.receiveForTest(
+          'BlueBoxer',
+          'Punch Count: 1 Timestamp: 00:00:01 Device: BlueBoxer '
+              '| Sensor millivolts: 900',
+        );
+        await wait(4500);
+        expect(asked(), isEmpty, reason: 'on screen');
 
         binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-        await Future<void>.delayed(const Duration(milliseconds: 1500));
-        final ios = platform == TargetPlatform.iOS;
-        expect(ble.rssiReads, ios ? ['BoxerServer'] : isEmpty);
+        await wait(1500);
+        expect(asked().take(1), [
+          if (ios) ('BlueBoxer', '{"Resend":{"From":2}}'),
+        ]);
+
+        await manager.sendMessageToAllConnectedDevices(
+          '{"RoundStatusCommand":{"Command":2}}',
+        );
+        final before = asked().length;
+        await wait(4500);
+        expect(asked().length, before, reason: 'match paused');
+
+        await manager.sendMessageToAllConnectedDevices(
+          '{"RoundStatusCommand":{"Command":3}}',
+        );
+        await wait(1500);
+        expect(asked().length > before, ios, reason: 'resumed');
 
         manager.setMatchInProgress(false);
-        await Future<void>.delayed(const Duration(milliseconds: 4500));
-        expect(ble.rssiReads.length, ios ? 1 : 0, reason: 'match over');
+        final atEnd = asked().length;
+        await wait(4500);
+        expect(asked().length, atEnd, reason: 'match over');
       } finally {
         manager.setMatchInProgress(false);
         binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);

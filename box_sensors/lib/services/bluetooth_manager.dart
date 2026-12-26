@@ -820,22 +820,18 @@ class BluetoothManager with ChangeNotifier {
     if (value) unawaited(_disconnectOtherDevices());
   }
 
-  // iPhone only: the match clock keeps running in the background (#33).
-  // BoxerServer is asked first: a sensor's commands could wait for the reading.
+  // iPhone only: the match goes on in the background (#33). Only the sensors
+  // are asked: the BoxerServer does not answer.
   late final MatchKeepAwake _keepAwake = MatchKeepAwake(
     needed: () {
       final app = WidgetsBinding.instance.lifecycleState;
       return (app == AppLifecycleState.paused ||
               app == AppLifecycleState.hidden) &&
-          !(_timerState?.isPaused ?? false);
+          !_roundSync.isPaused;
     },
-    connected: () => const [
-      DeviceConfig.boxerServer,
-      DeviceConfig.blueBoxer,
-      DeviceConfig.redBoxer,
-    ].where((name) => connectedBluetoothDevices[name] != null),
-    readSignal: (name) async =>
-        connectedBluetoothDevices[name]?.readRssi(timeout: 2),
+    connected: () => const [DeviceConfig.blueBoxer, DeviceConfig.redBoxer]
+        .where((name) => connectedBluetoothDevices[name] != null),
+    ask: _askForNewPunches,
   );
 
   // The running round as the phone sent it, for a sensor that rejoins (#19).
@@ -1296,6 +1292,21 @@ class BluetoothManager with ChangeNotifier {
       device,
       jsonEncode({
         'Resend': {'From': from},
+      }),
+    );
+  }
+
+  /// Asks [device] for punches after the last one the phone has. It answers
+  /// at once, also in a break: the punches, if any, and "Done".
+  Future<void> _askForNewPunches(String device) async {
+    final bt = connectedBluetoothDevices[device];
+    if (bt == null || !_startedThisRound.contains(device)) return;
+    _resendPending[device] = DateTime.now();
+    await _sendMessageToDevice(
+      bt,
+      device,
+      jsonEncode({
+        'Resend': {'From': (_highestPunch[device] ?? 0) + 1},
       }),
     );
   }
