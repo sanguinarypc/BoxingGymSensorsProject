@@ -17,6 +17,7 @@ import 'package:box_sensors/utils/device_config.dart';
 import 'package:box_sensors/models/match_result.dart';
 import 'package:box_sensors/models/sensor_data.dart';
 import 'package:box_sensors/services/data_distribution_service.dart';
+import 'package:box_sensors/services/match_keep_awake.dart';
 import 'package:box_sensors/services/round_sync.dart';
 import 'package:box_sensors/services/boxer_server_punch_queue.dart';
 import 'package:box_sensors/services/rssi_signal_level.dart';
@@ -814,9 +815,28 @@ class BluetoothManager with ChangeNotifier {
   void setMatchInProgress(bool value) {
     _matchInProgress = value;
     if (!value) _roundSync.clear();
+    value ? _keepAwake.start() : _keepAwake.stop();
     // No other devices during a match: they are disconnected at its start.
     if (value) unawaited(_disconnectOtherDevices());
   }
+
+  // iPhone only: the match clock keeps running in the background (#33).
+  // BoxerServer is asked first: a sensor's commands could wait for the reading.
+  late final MatchKeepAwake _keepAwake = MatchKeepAwake(
+    needed: () {
+      final app = WidgetsBinding.instance.lifecycleState;
+      return (app == AppLifecycleState.paused ||
+              app == AppLifecycleState.hidden) &&
+          !(_timerState?.isPaused ?? false);
+    },
+    connected: () => const [
+      DeviceConfig.boxerServer,
+      DeviceConfig.blueBoxer,
+      DeviceConfig.redBoxer,
+    ].where((name) => connectedBluetoothDevices[name] != null),
+    readSignal: (name) async =>
+        connectedBluetoothDevices[name]?.readRssi(timeout: 2),
+  );
 
   // The running round as the phone sent it, for a sensor that rejoins (#19).
   final RoundSync _roundSync = RoundSync();
@@ -1405,6 +1425,7 @@ class BluetoothManager with ChangeNotifier {
 
   void _handleNotification(List<int> value, String deviceName) async {
     if (_disposed) return; // Exits if the manager is disposed.
+    _keepAwake.heard();
     try {
       final decodedMessage = utf8.decode(
         value,
@@ -1943,6 +1964,7 @@ class BluetoothManager with ChangeNotifier {
   // Cleans up resources like timers, the stream controller, and subscriptions.
   void dispose() {
     _notifyDebounce?.cancel(); // Cancels any active UI debounce timer.
+    _keepAwake.stop();
     try {
       _disconnectionStreamController
           .close(); // Closes the disconnection stream controller.

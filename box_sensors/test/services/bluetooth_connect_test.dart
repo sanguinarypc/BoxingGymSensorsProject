@@ -6,6 +6,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:flutter_blue_plus_platform_interface/flutter_blue_plus_platform_interface.dart';
@@ -40,6 +41,9 @@ final class FakeBle extends FlutterBluePlusPlatform {
   final discovered = <String>[];
   /// Every command written to a device, as (device, text).
   final writes = <(String, String)>[];
+  /// Devices whose signal strength was read.
+  final rssiReads = <String>[];
+  final _rssi = StreamController<BmReadRssiResult>.broadcast();
   final connectsWhileScanning = <String>[];
   /// The settings of every scan the phone was asked to start.
   final scans = <BmScanSettings>[];
@@ -188,6 +192,22 @@ final class FakeBle extends FlutterBluePlusPlatform {
         errorString: '',
       ));
     });
+    return true;
+  }
+
+  @override
+  Stream<BmReadRssiResult> get onReadRssi => _rssi.stream;
+
+  @override
+  Future<bool> readRssi(BmReadRssiRequest request) async {
+    rssiReads.add(_name(request.remoteId));
+    Timer(const Duration(milliseconds: 5), () => _rssi.add(BmReadRssiResult(
+      remoteId: request.remoteId,
+      rssi: -50,
+      success: true,
+      errorCode: 0,
+      errorString: '',
+    )));
     return true;
   }
 
@@ -420,6 +440,34 @@ void main() {
       }
     });
   });
+
+  // #33: iOS suspends a quiet app in the background; Android does not.
+  for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+    test('Match in the background, quiet, on ${platform.name}', () async {
+      final binding = TestWidgetsFlutterBinding.instance;
+      debugDefaultTargetPlatformOverride = platform;
+      try {
+        await manager.connectAllBoxerDevices();
+        ble.rssiReads.clear();
+        manager.setMatchInProgress(true);
+        await Future<void>.delayed(const Duration(milliseconds: 4500));
+        expect(ble.rssiReads, isEmpty, reason: 'on screen');
+
+        binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        await Future<void>.delayed(const Duration(milliseconds: 1500));
+        final ios = platform == TargetPlatform.iOS;
+        expect(ble.rssiReads, ios ? ['BoxerServer'] : isEmpty);
+
+        manager.setMatchInProgress(false);
+        await Future<void>.delayed(const Duration(milliseconds: 4500));
+        expect(ble.rssiReads.length, ios ? 1 : 0, reason: 'match over');
+      } finally {
+        manager.setMatchInProgress(false);
+        binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+  }
 
   test('Orange dot: a connected sensor not yet counting in a running round',
       () async {
