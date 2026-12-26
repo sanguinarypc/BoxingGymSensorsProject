@@ -132,56 +132,61 @@ class _StartMatchScreenState extends ConsumerState<StartMatchScreen> {
       context: context,
       barrierDismissible: false,
       useRootNavigator: true,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-        title: Row(
-          children: [
-            Icon(Icons.hourglass_top, color: Theme.of(ctx).colorScheme.primary),
-            const SizedBox(width: 8),
-            const Text(
-              'Get Ready!',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-            ),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'Starting in…',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w500,
-                color: Colors.grey,
+      // Back must not close it: the pop below would then close the app's own
+      // screen instead.
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+          title: Row(
+            children: [
+              Icon(Icons.hourglass_top, color: Theme.of(ctx).colorScheme.primary),
+              const SizedBox(width: 8),
+              const Text(
+                'Get Ready!',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
               ),
-            ),
-            const SizedBox(height: 16),
-            ValueListenableBuilder<int>(
-              valueListenable: _countdownNotifier,
-              builder: (_, v, _) => Text(
-                '$v',
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Starting in…',
                 style: TextStyle(
-                  fontSize: 48,
-                  fontWeight: FontWeight.bold,
-                  color: Theme.of(ctx).colorScheme.primary,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                  color: Colors.grey,
                 ),
               ),
-            ),
-            const SizedBox(height: 16),
-            ValueListenableBuilder<int>(
-              valueListenable: _countdownNotifier,
-              builder: (_, v, _) {
-                final progress = (totalSecs - v) / totalSecs;
-                return LinearProgressIndicator(
-                  value: progress,
-                  backgroundColor: Colors.grey[300],
-                  valueColor: AlwaysStoppedAnimation<Color>(
-                    Theme.of(ctx).colorScheme.primary,
+              const SizedBox(height: 16),
+              ValueListenableBuilder<int>(
+                valueListenable: _countdownNotifier,
+                builder: (_, v, _) => Text(
+                  '$v',
+                  style: TextStyle(
+                    fontSize: 48,
+                    fontWeight: FontWeight.bold,
+                    color: Theme.of(ctx).colorScheme.primary,
                   ),
-                );
-              },
-            ),
-          ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              ValueListenableBuilder<int>(
+                valueListenable: _countdownNotifier,
+                builder: (_, v, _) {
+                  final progress = (totalSecs - v) / totalSecs;
+                  return LinearProgressIndicator(
+                    value: progress,
+                    backgroundColor: Colors.grey[300],
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      Theme.of(ctx).colorScheme.primary,
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
         ),
       ),
     );

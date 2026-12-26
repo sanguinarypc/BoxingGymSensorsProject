@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import 'package:box_sensors/models/match_result.dart';
 import 'package:box_sensors/models/sensor_data.dart';
+import 'package:box_sensors/screens/connect_home_screen.dart';
 import 'package:box_sensors/screens/select_match_event_type_screen.dart';
 import 'package:box_sensors/screens/start_match_screen.dart';
 import 'package:box_sensors/services/bluetooth_manager.dart';
@@ -301,6 +302,86 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(screenOn, [true, false, true, false]);
+  });
+
+  testWidgets('Android Back does nothing from Start to the end of the match, '
+      'and closes the app as before outside it (#38)', (tester) async {
+    var closed = 0;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'SystemNavigator.pop') closed++;
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    Future<void> back() async {
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    // Wide: the test font is wider than the real one.
+    await show(tester, const ConnectHomeScreen(), size: const Size(1000, 2000));
+    // The Games tab, as in the app: the match screen opens inside it.
+    final tabs = find.byType(Navigator, skipOffstage: false);
+    await tester.tap(find.text('Games').last);
+    await tester.pump();
+    tester
+        .stateList<NavigatorState>(tabs)
+        .elementAt(2) // the app's own one, Connect, Games
+        .push(MaterialPageRoute<void>(builder: (_) => screen));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    // A swipe from just inside the left edge opens the side menu.
+    Future<void> swipeMenu() async {
+      await tester.dragFrom(const Offset(10, 1000), const Offset(400, 0));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    await swipeMenu();
+    tester.takeException(); // the test font is too wide for the menu
+    expect(find.byType(Drawer), findsOneWidget, reason: 'no match yet');
+    await back(); // closes only the menu
+    expect(find.byType(Drawer), findsNothing);
+
+    await back();
+    expect(closed, 1, reason: 'no match yet: as before');
+
+    await tap(tester, 'Start Match');
+    await back();
+    expect(find.text('Get Ready!'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(timer.isRunning, isTrue);
+    expect(find.byType(ConnectHomeScreen), findsOneWidget);
+
+    await back();
+    await swipeMenu();
+    expect(find.byType(Drawer), findsNothing, reason: 'match running');
+    expect(timer.isRunning, isTrue);
+    await tap(tester, 'Pause Match');
+    await back();
+    await swipeMenu();
+    expect(find.byType(Drawer), findsNothing, reason: 'match paused');
+    expect(timer.isPaused, isTrue);
+    expect(find.byType(StartMatchScreen), findsOneWidget);
+    expect(closed, 1, reason: 'nothing closed during the match');
+
+    await tap(tester, 'End\nMatch');
+    await back(); // closes only the question
+    expect(find.text('Who won?'), findsNothing);
+    expect(timer.isPaused, isTrue);
+    await tap(tester, 'End\nMatch');
+    await tester.tap(find.text('BlueBoxer').last); // not the devices bar
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tap(tester, 'Knockout');
+    await back();
+    expect(closed, 2, reason: 'the match is over: as before');
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('Leaving the match screen lets the phone sleep again', (

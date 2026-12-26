@@ -68,113 +68,120 @@ class _ConnectHomeState extends ConsumerState<ConnectHomeScreen> {
 
     final theme = Theme.of(c);
 
-    return Scaffold(
-      drawer: IgnorePointer(
-        ignoring: locked,
-        child: NavBar(onTabTapped: _updateTabIndex),
-      ),
-      appBar: PreferredSize(
-        preferredSize: const Size.fromHeight(40),
-        child: IgnorePointer(
+    return PopScope(
+      // Android's Back reaches only this screen, not the match screen inside
+      // the tab: without this it closed the app in the middle of a match.
+      canPop: !locked,
+      child: Scaffold(
+        // The swipe from the left edge opened the menu over the match.
+        drawerEnableOpenDragGesture: !locked,
+        drawer: IgnorePointer(
           ignoring: locked,
-          child: Header(title: 'Box Sensors'),
+          child: NavBar(onTabTapped: _updateTabIndex),
         ),
-      ),
-
-      body: IndexedStack(
-        index: _currentIndex,
-        children: [
-          // Tab 0: Connect
-          Navigator(
-            key: _navigatorKeys[0],
-            onGenerateRoute: (_) => MaterialPageRoute(
-              builder: (_) =>
-                  ConnectHomeScreenWidgets(deviceOptions: deviceOptions),
-            ),
+        appBar: PreferredSize(
+          preferredSize: const Size.fromHeight(40),
+          child: IgnorePointer(
+            ignoring: locked,
+            child: Header(title: 'Box Sensors'),
           ),
+        ),
 
-          // Tab 1: Matches
-          Navigator(
-            key: _navigatorKeys[1],
-            onGenerateRoute: (_) => MaterialPageRoute(
-              builder: (_) =>
-                  MatchesScreen(key: _matchesKey, onTabChange: _updateTabIndex),
-            ),
-          ),
-
-          // Tab 2: Add Match
-          Navigator(
-            key: _navigatorKeys[2],
-            onGenerateRoute: (_) => MaterialPageRoute(
-              builder: (_) => AddMatchScreen(
-                key: _addMatchKey,
-                onTabChange: _updateTabIndex,
-                useSafeArea: false,
+        body: IndexedStack(
+          index: _currentIndex,
+          children: [
+            // Tab 0: Connect
+            Navigator(
+              key: _navigatorKeys[0],
+              onGenerateRoute: (_) => MaterialPageRoute(
+                builder: (_) =>
+                    ConnectHomeScreenWidgets(deviceOptions: deviceOptions),
               ),
             ),
-          ),
 
-          // Tab 3: Settings
-          Navigator(
-            key: _navigatorKeys[3],
-            onGenerateRoute: (_) => MaterialPageRoute(
-              builder: (_) => SettingsScreen(
-                key: _settingsKey,
-                onTabChange: _updateTabIndex,
+            // Tab 1: Matches
+            Navigator(
+              key: _navigatorKeys[1],
+              onGenerateRoute: (_) => MaterialPageRoute(
+                builder: (_) =>
+                    MatchesScreen(key: _matchesKey, onTabChange: _updateTabIndex),
               ),
             ),
-          ),
-        ],
-      ),
 
-      // ⬇️ ΜΟΝΗ αλλαγή: τυλίγουμε τις 2 μπάρες με AdaptiveSafeBottom
-      bottomNavigationBar: IgnorePointer(
-        ignoring: locked,
-        child: AdaptiveSafeBottom(
-          minBottom: 0, // δεν θέλουμε διπλό bottom padding
-          horizontal: 0, // τα widgets έχουν ήδη δικά τους paddings
-          backgroundColor: Colors.transparent,
-          // iPhone: the strip under the devices bar takes the bar's color in
-          // every theme. Android stays as it was.
-          insetColor: theme.platform == TargetPlatform.iOS
-              ? theme.colorScheme.primary
-              : null,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // 1) Κάτω tabs (Connect | Games | Add Game | Settings | Exit)
-              Footer(
-                onTabTapped: (idx) {
-                  _updateTabIndex(idx);
-                },
-                currentIndex: _currentIndex,
+            // Tab 2: Add Match
+            Navigator(
+              key: _navigatorKeys[2],
+              onGenerateRoute: (_) => MaterialPageRoute(
+                builder: (_) => AddMatchScreen(
+                  key: _addMatchKey,
+                  onTabChange: _updateTabIndex,
+                  useSafeArea: false,
+                ),
               ),
+            ),
 
-              // 2) Η μπάρα “connected devices”
-              Consumer(
-                builder: (context, ref, _) {
-                  final (blue, red, server, blueJoining, redJoining) = ref
-                      .watch(
-                        bluetoothManagerProvider.select(
-                          (bt) => (
-                            bt.isDeviceConnected(DeviceConfig.blueBoxer),
-                            bt.isDeviceConnected(DeviceConfig.redBoxer),
-                            bt.isDeviceConnected(DeviceConfig.boxerServer),
-                            bt.isDeviceJoining(DeviceConfig.blueBoxer),
-                            bt.isDeviceJoining(DeviceConfig.redBoxer),
+            // Tab 3: Settings
+            Navigator(
+              key: _navigatorKeys[3],
+              onGenerateRoute: (_) => MaterialPageRoute(
+                builder: (_) => SettingsScreen(
+                  key: _settingsKey,
+                  onTabChange: _updateTabIndex,
+                ),
+              ),
+            ),
+          ],
+        ),
+
+        // ⬇️ ΜΟΝΗ αλλαγή: τυλίγουμε τις 2 μπάρες με AdaptiveSafeBottom
+        bottomNavigationBar: IgnorePointer(
+          ignoring: locked,
+          child: AdaptiveSafeBottom(
+            minBottom: 0, // δεν θέλουμε διπλό bottom padding
+            horizontal: 0, // τα widgets έχουν ήδη δικά τους paddings
+            backgroundColor: Colors.transparent,
+            // iPhone: the strip under the devices bar takes the bar's color in
+            // every theme. Android stays as it was.
+            insetColor: theme.platform == TargetPlatform.iOS
+                ? theme.colorScheme.primary
+                : null,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // 1) Κάτω tabs (Connect | Games | Add Game | Settings | Exit)
+                Footer(
+                  onTabTapped: (idx) {
+                    _updateTabIndex(idx);
+                  },
+                  currentIndex: _currentIndex,
+                ),
+
+                // 2) Η μπάρα “connected devices”
+                Consumer(
+                  builder: (context, ref, _) {
+                    final (blue, red, server, blueJoining, redJoining) = ref
+                        .watch(
+                          bluetoothManagerProvider.select(
+                            (bt) => (
+                              bt.isDeviceConnected(DeviceConfig.blueBoxer),
+                              bt.isDeviceConnected(DeviceConfig.redBoxer),
+                              bt.isDeviceConnected(DeviceConfig.boxerServer),
+                              bt.isDeviceJoining(DeviceConfig.blueBoxer),
+                              bt.isDeviceJoining(DeviceConfig.redBoxer),
+                            ),
                           ),
-                        ),
-                      );
-                  return StatusBarIndicator(
-                    isConnectedDevice1: blue,
-                    isConnectedDevice2: red,
-                    isConnectedDevice3: server,
-                    isJoiningDevice1: blueJoining,
-                    isJoiningDevice2: redJoining,
-                  );
-                },
-              ),
-            ],
+                        );
+                    return StatusBarIndicator(
+                      isConnectedDevice1: blue,
+                      isConnectedDevice2: red,
+                      isConnectedDevice3: server,
+                      isJoiningDevice1: blueJoining,
+                      isJoiningDevice2: redJoining,
+                    );
+                  },
+                ),
+              ],
+            ),
           ),
         ),
       ),
