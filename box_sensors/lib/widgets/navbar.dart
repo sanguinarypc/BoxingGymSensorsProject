@@ -59,6 +59,7 @@ class NavBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final systemBars = MediaQuery.paddingOf(context);
     return Drawer(
       width: 260,
       backgroundColor: theme.brightness == Brightness.dark
@@ -67,7 +68,8 @@ class NavBar extends StatelessWidget {
       child: Column(
         children: [
           Container(
-            height: 66,
+            // Under the clock on every phone, as high as the app bar (40).
+            height: systemBars.top + 40,
             width: double.infinity,
             alignment: Alignment.bottomLeft,
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -99,7 +101,8 @@ class NavBar extends StatelessWidget {
             child: ListTileTheme(
               dense: true,
               child: ListView(
-                padding: EdgeInsets.zero,
+                // The last line stays above Android's 3 buttons.
+                padding: EdgeInsets.only(bottom: systemBars.bottom),
                 children: [
                   ListTile(
                     leading: Icon(
