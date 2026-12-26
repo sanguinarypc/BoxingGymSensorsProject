@@ -66,6 +66,8 @@ class _ConnectHomeState extends ConsumerState<ConnectHomeScreen> {
       timerStateProvider.select((t) => t.isStartButtonDisabled),
     );
 
+    final theme = Theme.of(c);
+
     return Scaffold(
       drawer: IgnorePointer(
         ignoring: locked,
@@ -132,6 +134,11 @@ class _ConnectHomeState extends ConsumerState<ConnectHomeScreen> {
           minBottom: 0, // δεν θέλουμε διπλό bottom padding
           horizontal: 0, // τα widgets έχουν ήδη δικά τους paddings
           backgroundColor: Colors.transparent,
+          // iPhone: the strip under the devices bar takes the bar's color in
+          // every theme. Android stays as it was.
+          insetColor: theme.platform == TargetPlatform.iOS
+              ? theme.colorScheme.primary
+              : null,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [

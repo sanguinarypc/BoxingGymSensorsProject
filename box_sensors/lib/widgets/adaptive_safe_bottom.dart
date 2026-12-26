@@ -11,6 +11,7 @@ class AdaptiveSafeBottom extends StatelessWidget {
     this.minBottom = 12.0,    // visual padding you want below content
     this.horizontal = 16.0,
     this.backgroundColor,
+    this.insetColor,
     this.elevation = 0.0,
   });
 
@@ -18,25 +19,40 @@ class AdaptiveSafeBottom extends StatelessWidget {
   final double minBottom;     // ONLY decorative padding we add
   final double horizontal;
   final Color? backgroundColor;
+  final Color? insetColor;    // paints only the system inset, below the content
   final double elevation;
 
   @override
   Widget build(BuildContext context) {
     // SafeArea will add the real system inset.
     // We only add the decorative minBottom (NOT the viewPadding again).
+    final Widget content = SafeArea(
+      top: false,
+      left: false,
+      right: false,
+      bottom: true, // adds system nav bar inset when 3-button is enabled
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(horizontal, 12, horizontal, minBottom),
+        child: child,
+      ),
+    );
     return Material(
       color: backgroundColor ?? Colors.transparent,
       elevation: elevation,
-      child: SafeArea(
-        top: false,
-        left: false,
-        right: false,
-        bottom: true, // adds system nav bar inset when 3-button is enabled
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(horizontal, 12, horizontal, minBottom),
-          child: child,
-        ),
-      ),
+      child: insetColor == null
+          ? content
+          : Stack(
+              children: [
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: MediaQuery.paddingOf(context).bottom,
+                  child: ColoredBox(color: insetColor!),
+                ),
+                content,
+              ],
+            ),
     );
   }
 }
