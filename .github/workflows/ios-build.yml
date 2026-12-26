@@ -1,5 +1,6 @@
-# Checks that the app builds for iPhone, on a GitHub macOS machine.
-# It does not sign the app and does not publish anything.
+# Builds the app for iPhone on a GitHub macOS machine.
+# The result is an unsigned .ipa inside a password-protected .7z file.
+# The password is the repository secret IPA_PASSWORD.
 name: iOS build
 
 # Runs only when someone presses "Run workflow" on the Actions page.
@@ -19,6 +20,15 @@ jobs:
       - name: Get the code
         uses: actions/checkout@v7
 
+      - name: Check that the password is set
+        env:
+          IPA_PASSWORD: ${{ secrets.IPA_PASSWORD }}
+        run: |
+          if [ "${#IPA_PASSWORD}" -lt 16 ]; then
+            echo "::error::Set the secret IPA_PASSWORD (16 characters or more)."
+            exit 1
+          fi
+
       - name: Install Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -30,3 +40,27 @@ jobs:
 
       - name: Build for iPhone (unsigned)
         run: flutter build ios --release --no-codesign
+
+      - name: Make the .ipa and lock it with the password
+        env:
+          IPA_PASSWORD: ${{ secrets.IPA_PASSWORD }}
+        run: |
+          mkdir -p build/ipa/Payload
+          cp -R build/ios/iphoneos/Runner.app build/ipa/Payload/
+          cd build/ipa
+          zip -qry BoxSensors.ipa Payload
+          7z a -t7z -mhe=on -p"$IPA_PASSWORD" BoxSensors.7z BoxSensors.ipa > /dev/null
+          7z t -p"$IPA_PASSWORD" BoxSensors.7z > /dev/null
+          # Stop here if the file opens with a wrong password.
+          if 7z t -pwrong BoxSensors.7z > /dev/null 2>&1; then
+            echo "::error::The file is not locked."
+            exit 1
+          fi
+
+      - name: Upload the locked file (deleted after 1 day)
+        uses: actions/upload-artifact@v7
+        with:
+          path: box_sensors/build/ipa/BoxSensors.7z
+          archive: false
+          retention-days: 1
+          if-no-files-found: error
