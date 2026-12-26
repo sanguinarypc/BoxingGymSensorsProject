@@ -113,17 +113,26 @@ void main() {
   late FakeDb db;
   late RecordingBluetooth bluetooth;
   late TimerState timer;
+  // Each request to keep the screen on (true) or let it sleep (false).
+  late List<bool> screenOn;
 
   setUp(() {
+    screenOn = [];
     SharedPreferences.setMockInitialValues({});
     TestDefaultBinaryMessengerBinding
         .instance
         .defaultBinaryMessenger
-        .allMessagesHandler = (channel, handler, message) async =>
-        // The sound players; the system channels keep their own answers.
-        channel.startsWith('xyz.luan')
-        ? const StandardMethodCodec().encodeSuccessEnvelope(null)
-        : handler?.call(message);
+        .allMessagesHandler = (channel, handler, message) async {
+      if (channel.endsWith('WakelockPlusApi.toggle')) {
+        // The message ends with the bool: 1 is true, 2 is false.
+        screenOn.add(message!.getUint8(message.lengthInBytes - 1) == 1);
+        return const StandardMessageCodec().encodeMessage([null]);
+      }
+      // The sound players; the system channels keep their own answers.
+      return channel.startsWith('xyz.luan')
+          ? const StandardMethodCodec().encodeSuccessEnvelope(null)
+          : handler?.call(message);
+    };
     db = FakeDb();
     bluetooth = RecordingBluetooth();
     timer = TimerState();
@@ -259,6 +268,43 @@ void main() {
     expect(timer.isEndMatch, isTrue);
     expect(find.text('Who won?'), findsNothing);
     expect(find.text('RedBoxer wins by punch count'), findsOneWidget);
+  });
+
+  testWidgets('The screen stays on from Start to the end, also in a pause', (
+    tester,
+  ) async {
+    await show(tester, screen);
+    expect(screenOn, isEmpty);
+    await tap(tester, 'Start Match');
+    expect(find.text('Get Ready!'), findsOneWidget);
+    expect(screenOn, [true], reason: 'already in the countdown');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    await tap(tester, 'Pause Match');
+    expect(screenOn, [true]);
+    timer.endMatch();
+    await tester.pump();
+    await tester.pump();
+    expect(screenOn, [true, false]);
+
+    // A second match on the same screen (a tap right after the buttons change
+    // is ignored).
+    await tester.pump(const Duration(seconds: 1));
+    await startMatch(tester);
+    expect(screenOn, [true, false, true]);
+    timer.endMatch();
+    await tester.pump();
+    await tester.pump();
+    expect(screenOn, [true, false, true, false]);
+  });
+
+  testWidgets('Leaving the match screen lets the phone sleep again', (
+    tester,
+  ) async {
+    await show(tester, screen);
+    await startMatch(tester);
+    await tester.pumpWidget(const SizedBox());
+    expect(screenOn, [true, false]);
   });
 
   testWidgets('Walkover after another match: saved, sent only to the dashboard', (

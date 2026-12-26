@@ -5,6 +5,7 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:box_sensors/services/riverpod_imports.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:box_sensors/services/providers.dart';
 import 'package:box_sensors/services/bluetooth_manager.dart';
 import 'package:box_sensors/services/database_helper.dart';
@@ -61,10 +62,19 @@ class _StartMatchScreenState extends ConsumerState<StartMatchScreen> {
 
   @override
   void dispose() {
+    _keepScreenOn(false);
     _countdownNotifier.dispose();
     _beep.dispose();
     super.dispose();
   }
+
+  /// On from Start to the end of the match, pauses and breaks too: a phone that
+  /// locks itself can lose punches. Afterwards the phone's own setting applies.
+  void _keepScreenOn(bool on) => unawaited(
+    WakelockPlus.toggle(enable: on).catchError(
+      (Object e, StackTrace st) => _captureSentryException(e, stackTrace: st),
+    ),
+  );
 
   /// Only call setState if still mounted.
   void _safeSetState(VoidCallback fn) {
@@ -297,6 +307,7 @@ class _StartMatchScreenState extends ConsumerState<StartMatchScreen> {
     // The match ended by itself ("Completed" from a sensor) while the user was
     // being asked who won: nothing left to answer.
     ref.listen(timerStateProvider.select((t) => t.isEndMatch), (_, ended) {
+      if (ended) _keepScreenOn(false);
       if (ended && _resultSheetOpen) {
         Navigator.of(context, rootNavigator: true).pop();
       }
@@ -360,6 +371,7 @@ class _StartMatchScreenState extends ConsumerState<StartMatchScreen> {
                     isPauseDisabled: pauseOff,
                     isResumeDisabled: resumeOff,
                     onStart: () async {
+                      _keepScreenOn(true);
                       try {
                         bluetoothManager.clearTable();
                         _safeSetState(() {
