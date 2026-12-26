@@ -77,10 +77,12 @@ class _FooterState extends State<Footer> {
             icon: Icon(Icons.settings),
             label: 'Settings',
           ),
-          const NavigationDestination(           
-            icon: Icon(Icons.exit_to_app),  //← exit_to_app  power_settings_new logout  login power_off
-            label: 'Exit',
-          ),
+          // iOS lets no app close or minimize itself: Exit is only for Android.
+          if (theme.platform != TargetPlatform.iOS)
+            const NavigationDestination(           
+              icon: Icon(Icons.exit_to_app),  //← exit_to_app  power_settings_new logout  login power_off
+              label: 'Exit',
+            ),
         ],
       ),
     );

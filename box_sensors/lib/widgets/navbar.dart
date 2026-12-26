@@ -210,22 +210,25 @@ class NavBar extends StatelessWidget {
                       });
                     },
                   ),
-                  const Divider(),
-                  ListTile(
-                    leading: Icon(
-                      Icons.exit_to_app,
-                      color: theme.colorScheme.primary,
+                  // iOS lets no app close or minimize itself.
+                  if (theme.platform != TargetPlatform.iOS) ...[
+                    const Divider(),
+                    ListTile(
+                      leading: Icon(
+                        Icons.exit_to_app,
+                        color: theme.colorScheme.primary,
+                      ),
+                      title: Text(
+                        'Exit',
+                        style: TextStyle(color: theme.colorScheme.onSurface),
+                      ),
+                      onTap: () {
+                        _safeAction(context, () {
+                          ExitConfirmation.show(context);
+                        });
+                      },
                     ),
-                    title: Text(
-                      'Exit',
-                      style: TextStyle(color: theme.colorScheme.onSurface),
-                    ),
-                    onTap: () {
-                      _safeAction(context, () {
-                        ExitConfirmation.show(context);
-                      });
-                    },
-                  ),
+                  ],
                 ],
               ),
             ),
