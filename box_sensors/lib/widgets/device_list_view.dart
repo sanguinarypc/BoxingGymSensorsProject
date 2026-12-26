@@ -224,7 +224,8 @@ class DeviceListView extends StatelessWidget {
   // The Connect/Disconnect slot: 48 high (touch target), narrow enough for the
   // distance at size 12 beside it on a 360 dp wide phone.
   static const _slotSize = Size(96, 48);
-  static const _slotPadding = EdgeInsets.symmetric(horizontal: 12);
+  // 6: the iPhone font needs 75 for "Disconnect", with 12 it lost its "t".
+  static const _slotPadding = EdgeInsets.symmetric(horizontal: 6);
 
   // The word beside "Signal:" (#17); a dash before the first reading.
   static String _signalWord(SignalLevel? level) => switch (level) {
