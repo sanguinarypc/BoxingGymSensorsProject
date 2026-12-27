@@ -298,11 +298,11 @@ The application was developed with **Flutter** and **Dart**, and allows the user
 
 <p align="left">
   <a href="https://pub.dev/packages/flutter_riverpod"><img src="https://img.shields.io/badge/flutter__riverpod-3.5.0-0553B1?style=flat-square" alt="flutter_riverpod" /></a>
-  <a href="https://pub.dev/packages/flutter_blue_plus"><img src="https://img.shields.io/badge/flutter__blue__plus-2.3.16-0082FC?style=flat-square" alt="flutter_blue_plus" /></a>
+  <a href="https://pub.dev/packages/flutter_blue_plus"><img src="https://img.shields.io/badge/flutter__blue__plus-2.3.17-0082FC?style=flat-square" alt="flutter_blue_plus" /></a>
   <a href="https://pub.dev/packages/sqflite"><img src="https://img.shields.io/badge/sqflite-2.4.7-003B57?style=flat-square" alt="sqflite" /></a>
   <a href="https://pub.dev/packages/sentry_flutter"><img src="https://img.shields.io/badge/sentry__flutter-10.8.0-362D59?style=flat-square" alt="sentry_flutter" /></a>
   <a href="https://pub.dev/packages/flex_color_scheme"><img src="https://img.shields.io/badge/flex__color__scheme-9.0.0-7C3AED?style=flat-square" alt="flex_color_scheme" /></a>
-  <a href="https://pub.dev/packages/material_ui"><img src="https://img.shields.io/badge/material__ui-1.12.0-1E88E5?style=flat-square" alt="material_ui" /></a>
+  <a href="https://pub.dev/packages/material_ui"><img src="https://img.shields.io/badge/material__ui-1.13.0-1E88E5?style=flat-square" alt="material_ui" /></a>
   <a href="https://pub.dev/packages/http"><img src="https://img.shields.io/badge/http-1.7.0-0175C2?style=flat-square" alt="http" /></a>
   <a href="https://pub.dev/packages/permission_handler"><img src="https://img.shields.io/badge/permission__handler-13.1.1-3DDC84?style=flat-square" alt="permission_handler" /></a>
   <a href="https://pub.dev/packages/audioplayers"><img src="https://img.shields.io/badge/audioplayers-6.8.1-F97316?style=flat-square" alt="audioplayers" /></a>
@@ -343,7 +343,7 @@ These packages are used in the project (versions as in [`pubspec.yaml`](./box_se
 
 | Package | Version | Use in the project |
 |---|:-:|---|
-| [flutter_blue_plus](https://pub.dev/packages/flutter_blue_plus) | `^2.3.16` | Bluetooth Low Energy: scanning, connecting, notifications |
+| [flutter_blue_plus](https://pub.dev/packages/flutter_blue_plus) | `^2.3.17` | Bluetooth Low Energy: scanning, connecting, notifications |
 | [permission_handler](https://pub.dev/packages/permission_handler) | `^13.1.1` | Bluetooth, location and battery permissions |
 | 🆕 [permission_handler_android](https://pub.dev/packages/permission_handler_android) | `^14.2.1` | Explicitly pinned Android permissions implementation |
 | [audioplayers](https://pub.dev/packages/audioplayers) | `^6.8.1` | Round timer tick sound |
@@ -356,7 +356,7 @@ These packages are used in the project (versions as in [`pubspec.yaml`](./box_se
 | Package | Version | Use in the project |
 |---|:-:|---|
 | [flex_color_scheme](https://pub.dev/packages/flex_color_scheme) | `^9.0.0` | Material 3 themes, light and dark |
-| 🆕 [material_ui](https://pub.dev/packages/material_ui) | `^1.12.0` | Material Design widgets used across all screens |
+| 🆕 [material_ui](https://pub.dev/packages/material_ui) | `^1.13.0` | Material Design widgets used across all screens |
 | [flutter_slidable](https://pub.dev/packages/flutter_slidable) | `^5.2.0` | Swipe actions (edit/delete) |
 | [gap](https://pub.dev/packages/gap) | `^3.1.0` | Spacing between widgets |
 | [animated_text_kit](https://pub.dev/packages/animated_text_kit) | `^4.3.0` | Animated text (e.g. in the About dialog) |
@@ -374,6 +374,7 @@ These packages are used in the project (versions as in [`pubspec.yaml`](./box_se
 | 🆕 [flutter_dotenv](https://pub.dev/packages/flutter_dotenv) | `^6.0.2` | Environment variables from a `.env` file |
 | 🆕 [http](https://pub.dev/packages/http) | `^1.7.0` | Sending punches (JSON) to the Node.js Web Server |
 | 🆕 [url_launcher](https://pub.dev/packages/url_launcher) | `^6.3.3` | Opening external links from the app |
+| 🆕 [wakelock_plus](https://pub.dev/packages/wakelock_plus) | `^1.8.0` | Keeps the screen on for the whole match (Android and iOS) |
 
 </details>
 
@@ -386,6 +387,7 @@ These packages are used in the project (versions as in [`pubspec.yaml`](./box_se
 | [logging](https://pub.dev/packages/logging) | `^1.3.0` | Logging messages |
 | [flutter_launcher_icons](https://pub.dev/packages/flutter_launcher_icons) | `^0.14.4` | Generating app icons (including the adaptive icon) |
 | 🆕 [flutter_lints](https://pub.dev/packages/flutter_lints) | `^6.0.0` | Static analysis lint rules |
+| 🆕 [flutter_blue_plus_platform_interface](https://pub.dev/packages/flutter_blue_plus_platform_interface) | `^9.0.4` | Fake Bluetooth for the automated tests |
 
 </details>
 
