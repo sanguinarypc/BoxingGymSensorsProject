@@ -7,6 +7,7 @@ import 'package:box_sensors/services/providers.dart';
 import 'package:box_sensors/screens/connect_home_screen.dart';
 import 'package:flex_color_scheme/flex_color_scheme.dart';
 import 'package:box_sensors/utils/system_ui.dart'; // δίνει SystemUi (iOS-only)
+import 'package:box_sensors/Themes/app_themes.dart';
 import 'package:box_sensors/Themes/theme_flags.dart'; // kInversionSchemes
 
 class MyApp extends ConsumerWidget {
@@ -68,9 +69,13 @@ class MyApp extends ConsumerWidget {
     ).copyWith(
       scaffoldBackgroundColor: current.light?.page ?? Colors.grey[300],
       cardColor: current.light?.card ?? Colors.white,
+      extensions: [current.light?.devices ?? DeviceColors.usual(Brightness.light)],
       textTheme: Typography.blackMountainView.copyWith(
         bodyMedium: Typography.blackMountainView.bodyMedium?.copyWith(fontSize: 14),
-        bodySmall: Typography.blackMountainView.bodySmall?.copyWith(fontSize: 12),
+        bodySmall: Typography.blackMountainView.bodySmall?.copyWith(
+            fontSize: 12,
+            // The half-transparent black of the package is too faint (4.2:1).
+            color: current.colorScheme(Brightness.light)?.onSurfaceVariant),
         bodyLarge: Typography.blackMountainView.bodyLarge?.copyWith(fontSize: 16),
         headlineMedium: Typography.blackMountainView.headlineMedium?.copyWith(
             fontSize: 20, fontWeight: FontWeight.bold),
@@ -78,7 +83,7 @@ class MyApp extends ConsumerWidget {
             fontSize: 18, fontWeight: FontWeight.bold),
         titleMedium: Typography.blackMountainView.titleMedium?.copyWith(
             fontSize: 16, fontWeight: FontWeight.w600),
-      ),
+      ).apply(bodyColor: current.light?.text),
     );
 
     // ----------------- DARK THEME ------------------
@@ -103,9 +108,11 @@ class MyApp extends ConsumerWidget {
     ).copyWith(
       scaffoldBackgroundColor: current.dark?.page ?? Colors.grey[900],
       cardColor: current.dark?.card ?? Colors.grey[850],
+      extensions: [current.dark?.devices ?? DeviceColors.usual(Brightness.dark)],
       textTheme: Typography.whiteMountainView.copyWith(
         bodyMedium: Typography.whiteMountainView.bodyMedium?.copyWith(fontSize: 14),
-        bodySmall: Typography.whiteMountainView.bodySmall?.copyWith(fontSize: 12),
+        bodySmall: Typography.whiteMountainView.bodySmall?.copyWith(
+            fontSize: 12, color: current.dark?.subText),
         bodyLarge: Typography.whiteMountainView.bodyLarge?.copyWith(fontSize: 16),
         headlineMedium: Typography.whiteMountainView.headlineMedium?.copyWith(
             fontSize: 20, fontWeight: FontWeight.bold),
@@ -113,7 +120,7 @@ class MyApp extends ConsumerWidget {
             fontSize: 18, fontWeight: FontWeight.bold),
         titleMedium: Typography.whiteMountainView.titleMedium?.copyWith(
             fontSize: 16, fontWeight: FontWeight.w600),
-      ),
+      ).apply(bodyColor: current.dark?.text),
     );
 
     // ❌ Μην περνάς systemOverlayStyle στο AppBar (να ΜΗΝ δημιουργείται AnnotatedRegion)

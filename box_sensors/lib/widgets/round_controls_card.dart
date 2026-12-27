@@ -1,6 +1,7 @@
 // lib/screens/round_controls_card.dart
 import 'dart:async';
 
+import 'package:box_sensors/Themes/app_themes.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Shows only the buttons that work now: Start, or Pause, or Resume and End.
@@ -144,10 +145,7 @@ class _RoundControlsCardState extends State<RoundControlsCard> {
   }
 
   Widget _end() {
-    // The dark theme's card needs a lighter red.
-    final red = widget.theme.brightness == Brightness.dark
-        ? const Color(0xFFF2B8B5)
-        : const Color(0xFFB3261E);
+    final red = DeviceColors.of(widget.theme).endMatch;
     return OutlinedButton(
       onPressed: widget.isEndDisabled ? null : widget.onEnd,
       style: OutlinedButton.styleFrom(

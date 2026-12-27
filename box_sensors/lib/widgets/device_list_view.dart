@@ -39,6 +39,7 @@ class DeviceListView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = DeviceColors.of(theme);
 
     return CustomScrollView(
       slivers: [
@@ -56,11 +57,11 @@ class DeviceListView extends StatelessWidget {
                 ? '$rssi'
                 : '${signal.value(deviceName) ?? '–'}';
             final textColor = deviceName == DeviceConfig.redBoxer
-                ? deviceRed(theme.brightness)
+                ? colors.red
                 : deviceName == DeviceConfig.blueBoxer
-                ? deviceBlue(theme.brightness)
+                ? colors.blue
                 : deviceName == DeviceConfig.boxerServer
-                ? deviceGreen(theme.brightness)
+                ? colors.green
                 : theme.textTheme.bodyMedium?.color;
 
             return Padding(
@@ -114,6 +115,7 @@ class DeviceListView extends StatelessWidget {
                                             child: Text(
                                               circleText,
                                               style: const TextStyle(
+                                                color: Colors.black,
                                                 fontSize: 12,
                                                 fontWeight: FontWeight.bold,
                                               ),

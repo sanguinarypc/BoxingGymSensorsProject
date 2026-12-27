@@ -20,10 +20,10 @@ double contrast(Color a, Color b) {
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  test('the menu shows only our 11 themes', () {
+  test('the menu shows only our 14 themes', () {
     expect(kShowOldThemes, isFalse);
-    expect(appThemes, hasLength(11));
-    expect(appThemes.map((t) => t.id).toSet(), hasLength(11));
+    expect(appThemes, hasLength(14));
+    expect(appThemes.map((t) => t.id).toSet(), hasLength(14));
   });
 
   test('every old theme moves to a new one', () async {
@@ -92,13 +92,27 @@ void main() {
         );
         await tester.pumpAndSettle();
         final theme = Theme.of(tester.element(find.byType(Header)));
-        final cs = theme.colorScheme, b = theme.brightness;
+        final cs = theme.colorScheme;
+        final devices = DeviceColors.of(theme);
+        // These are made for the easiest reading (WCAG AAA).
+        final least =
+            {'champion', 'oldSchool', 'mainEvent'}.contains(appTheme.id)
+            ? 7.0
+            : 4.5;
+        final small = theme.textTheme.bodySmall!.color!;
         final page = theme.scaffoldBackgroundColor, card = theme.cardColor;
         final dialog =
             theme.dialogTheme.backgroundColor ?? cs.surfaceContainerHigh;
         final menu = theme.drawerTheme.backgroundColor ?? cs.surfaceContainerLow;
         for (final (name, ink, paper) in [
           ('text on buttons', cs.onPrimary, cs.primary),
+          ('BlueBoxer button', Colors.white, devices.blueButton),
+          ('RedBoxer button', Colors.white, devices.redButton),
+          (
+            'bottom menu',
+            Color.alphaBlend(small, cs.inversePrimary),
+            cs.inversePrimary,
+          ),
           for (final (where, paper) in [
             ('page', page),
             ('card', card),
@@ -111,15 +125,16 @@ void main() {
             ('theme colour on $where', cs.primary, paper),
           ],
           for (final (where, paper) in [('page', page), ('card', card)]) ...[
-            ('BlueBoxer on $where', deviceBlue(b), paper),
-            ('RedBoxer on $where', deviceRed(b), paper),
-            ('BoxerServer on $where', deviceGreen(b), paper),
+            ('BlueBoxer on $where', devices.blue, paper),
+            ('RedBoxer on $where', devices.red, paper),
+            ('BoxerServer on $where', devices.green, paper),
             ('error on $where', cs.error, paper),
+            ('End Match on $where', devices.endMatch, paper),
           ],
         ]) {
           expect(
             contrast(ink, paper),
-            greaterThanOrEqualTo(4.5),
+            greaterThanOrEqualTo(least),
             reason: '${mode.name}: $name',
           );
         }

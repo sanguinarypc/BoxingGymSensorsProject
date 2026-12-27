@@ -43,7 +43,7 @@ class CustomSearchCard extends StatelessWidget {
                 hintText: 'Custom search',
                 hintStyle: TextStyle(
                   color: theme.colorScheme.primary
-                      .withAlpha((0.6 * 255).toInt()),
+                      .withAlpha((0.85 * 255).toInt()),
                   fontSize: 12,
                 ),
                 border: const OutlineInputBorder(),

@@ -1,4 +1,5 @@
 // lib/widgets/match_result_sheet.dart
+import 'package:box_sensors/Themes/app_themes.dart';
 import 'package:box_sensors/models/match_result.dart';
 import 'package:box_sensors/utils/device_config.dart';
 import 'package:material_ui/material_ui.dart';
@@ -217,9 +218,9 @@ class _MatchResultSheetState extends State<MatchResultSheet> {
   );
 
   List<Widget> _boxers(ValueChanged<String> onPick) => [
-    _filled(_blue, () => onPick(_blue), color: const Color(0xFF1565C0)),
+    _filled(_blue, () => onPick(_blue), color: DeviceColors.of(Theme.of(context)).blueButton),
     _gap,
-    _filled(_red, () => onPick(_red), color: const Color(0xFFC62828)),
+    _filled(_red, () => onPick(_red), color: DeviceColors.of(Theme.of(context)).redButton),
     _gap,
   ];
 

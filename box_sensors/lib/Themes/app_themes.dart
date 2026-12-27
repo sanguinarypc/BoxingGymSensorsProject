@@ -3,7 +3,7 @@ import 'package:flex_color_scheme/flex_color_scheme.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// SWITCH FOR THE OLD THEMES.
-/// false: the menu shows only our 11 themes.
+/// false: the menu shows only our 12 themes.
 /// true:  the menu also shows the 68 ready themes of flex_color_scheme.
 /// After changing it, build and install the app again.
 const bool kShowOldThemes = false;
@@ -15,14 +15,61 @@ class AppColors {
   final Color page;
   final Color card;
   final Color bar; // title rows, bottom menu
+  // Null: the same as in the other themes.
+  final Color? text;
+  final Color? subText;
+  final DeviceColors? devices;
+  final List<Color>? squares; // the four small squares in the menu
 
   const AppColors(
     this.primary,
     this.onPrimary,
     this.page,
     this.card,
-    this.bar,
+    this.bar, {
+    this.text,
+    this.subText,
+    this.devices,
+    this.squares,
+  });
+}
+
+/// The colours of our three devices in one theme.
+class DeviceColors extends ThemeExtension<DeviceColors> {
+  final Color blue;
+  final Color red;
+  final Color green;
+  final Color endMatch; // the End Match button
+  final Color blueButton; // under white text, who won
+  final Color redButton;
+
+  const DeviceColors({
+    required this.blue,
+    required this.red,
+    required this.green,
+    required this.endMatch,
+    this.blueButton = const Color(0xFF1565C0),
+    this.redButton = const Color(0xFFC62828),
+  });
+
+  static DeviceColors of(ThemeData theme) =>
+      theme.extension<DeviceColors>() ?? usual(theme.brightness);
+
+  static DeviceColors usual(Brightness b) => DeviceColors(
+    blue: deviceBlue(b),
+    red: deviceRed(b),
+    green: deviceGreen(b),
+    endMatch: b == Brightness.dark
+        ? const Color(0xFFF2B8B5)
+        : const Color(0xFFB3261E),
   );
+
+  @override
+  DeviceColors copyWith() => this;
+
+  @override
+  DeviceColors lerp(DeviceColors? other, double t) =>
+      t < 0.5 ? this : other ?? this;
 }
 
 class AppTheme {
@@ -48,8 +95,13 @@ class AppTheme {
     final c = colors(b);
     if (c == null) return null;
     final isDark = b == Brightness.dark;
-    final text = isDark ? const Color(0xFFF1EFF5) : const Color(0xFF1C1B1F);
-    final subText = isDark ? const Color(0xFFC6C3CF) : const Color(0xFF45434C);
+    final text =
+        c.text ?? (isDark ? const Color(0xFFF1EFF5) : const Color(0xFF1C1B1F));
+    final subText =
+        c.subText ??
+        (isDark ? const Color(0xFFC6C3CF) : const Color(0xFF45434C));
+    // A theme with its own text colours also gets its own dialogs.
+    final dialog = c.text == null ? null : c.card;
     return ColorScheme.fromSeed(
       seedColor: c.primary,
       brightness: b,
@@ -73,12 +125,26 @@ class AppTheme {
       inversePrimary: c.bar,
       surfaceContainerHighest: c.bar,
       surfaceTint: c.primary,
+      surfaceContainerLow: dialog,
+      surfaceContainer: dialog,
+      surfaceContainerHigh: dialog,
+      error: c.devices?.red,
+      onError: c.devices == null ? null : c.card,
     );
   }
 
   /// The four small squares in the menu, and the SYSTEM / LIGHT / DARK icons.
   FlexSchemeColor swatch(Brightness b) {
     final c = colors(b);
+    if (c?.squares case [final a, final b, final d, final e]) {
+      return FlexSchemeColor(
+        primary: a,
+        tertiary: b,
+        secondary: d,
+        primaryContainer: e,
+        secondaryContainer: c!.bar,
+      );
+    }
     if (c != null) {
       // Four steps from the main colour to the bar, so that no two look alike.
       Color step(double t) => Color.lerp(c.primary, c.bar, t)!;
@@ -96,6 +162,24 @@ class AppTheme {
   }
 }
 
+/// The device colours of the calm themes: Champion, Old School and Main Event.
+const _calmLight = DeviceColors(
+  blue: Color(0xFF1B438F),
+  red: Color(0xFF8F1D26),
+  green: Color(0xFF1D5429),
+  endMatch: Color(0xFF8F1D26),
+  blueButton: Color(0xFF1B438F),
+  redButton: Color(0xFF8F1D26),
+);
+const _calmDark = DeviceColors(
+  blue: Color(0xFFB3D2F8),
+  red: Color(0xFFFABDB6),
+  green: Color(0xFFACE0AF),
+  endMatch: Color(0xFFFABDB6),
+  blueButton: Color(0xFF1B438F),
+  redButton: Color(0xFF8F1D26),
+);
+
 /// Our themes. Every text pair is at least 4.5:1 (test/themes).
 const List<AppTheme> newThemes = [
   AppTheme(
@@ -103,6 +187,26 @@ const List<AppTheme> newThemes = [
     'Deep Purple',
     light: AppColors(Color(0xFF4527A0), Color(0xFFFFFFFF), Color(0xFFF3F0FA), Color(0xFFFFFFFF), Color(0xFFD9CFF5)),
     dark: AppColors(Color(0xFFC4B0FF), Color(0xFF1E1140), Color(0xFF222029), Color(0xFF332F3F), Color(0xFF513D82)),
+  ),
+  // Calm blue and gold: every text pair is at least 7:1 (WCAG AAA), and none is
+  // above 14:1, where the contrast starts to tire the eyes.
+  AppTheme(
+    'champion',
+    'Champion',
+    light: AppColors(
+      Color(0xFF243A66), Color(0xFFFFFFFF), Color(0xFFF1EEE4), Color(0xFFFCFAF5), Color(0xFFE9DCB6),
+      text: Color(0xFF242B3E),
+      subText: Color(0xFF3B4257),
+      devices: _calmLight,
+      squares: [Color(0xFF243A66), Color(0xFF5A74AE), Color(0xFFB8933A), Color(0xFFD3B463)],
+    ),
+    dark: AppColors(
+      Color(0xFFEBD292), Color(0xFF1E2436), Color(0xFF1D2333), Color(0xFF2A3146), Color(0xFF353F5C),
+      text: Color(0xFFECEDF2),
+      subText: Color(0xFFD3D7E3),
+      devices: _calmDark,
+      squares: [Color(0xFFEBD292), Color(0xFF6F84BC), Color(0xFFC2A04E), Color(0xFFC5CFEA)],
+    ),
   ),
   AppTheme(
     'indigo',
@@ -128,6 +232,25 @@ const List<AppTheme> newThemes = [
     light: AppColors(Color(0xFF1B5E20), Color(0xFFFFFFFF), Color(0xFFEFF5EF), Color(0xFFFFFFFF), Color(0xFFC8DFC9)),
     dark: AppColors(Color(0xFF8FD694), Color(0xFF0A330E), Color(0xFF1B231C), Color(0xFF273428), Color(0xFF29572C)),
   ),
+  // Green and copper, as calm and readable as Champion.
+  AppTheme(
+    'oldSchool',
+    'Old School',
+    light: AppColors(
+      Color(0xFF1C473A), Color(0xFFFFFFFF), Color(0xFFECEFE8), Color(0xFFFAFAF6), Color(0xFFEFD9C6),
+      text: Color(0xFF22302A),
+      subText: Color(0xFF37433D),
+      devices: _calmLight,
+      squares: [Color(0xFF1C473A), Color(0xFF4F7F6D), Color(0xFFBE8559), Color(0xFFDDA880)],
+    ),
+    dark: AppColors(
+      Color(0xFFEDC9AB), Color(0xFF2B211A), Color(0xFF1B2622), Color(0xFF273530), Color(0xFF2B4139),
+      text: Color(0xFFEBEFEC),
+      subText: Color(0xFFD3DDD8),
+      devices: _calmDark,
+      squares: [Color(0xFFEDC9AB), Color(0xFF5F8C7B), Color(0xFFC9966E), Color(0xFFB9D6CB)],
+    ),
+  ),
   AppTheme(
     'olive',
     'Olive',
@@ -151,6 +274,25 @@ const List<AppTheme> newThemes = [
     'Plum',
     light: AppColors(Color(0xFF7B1F5C), Color(0xFFFFFFFF), Color(0xFFFAF0F6), Color(0xFFFFFFFF), Color(0xFFF0CCE1)),
     dark: AppColors(Color(0xFFFFAEDB), Color(0xFF470A33), Color(0xFF271E25), Color(0xFF3C2C37), Color(0xFF763762)),
+  ),
+  // Aubergine and mint, as calm and readable as Champion.
+  AppTheme(
+    'mainEvent',
+    'Main Event',
+    light: AppColors(
+      Color(0xFF532C5E), Color(0xFFFFFFFF), Color(0xFFF2EDF1), Color(0xFFFCFAFC), Color(0xFFC3E3DB),
+      text: Color(0xFF30263A),
+      subText: Color(0xFF41394B),
+      devices: _calmLight,
+      squares: [Color(0xFF532C5E), Color(0xFF8F6A9B), Color(0xFF4F9486), Color(0xFF8CC4B7)],
+    ),
+    dark: AppColors(
+      Color(0xFFA9DFD2), Color(0xFF17302A), Color(0xFF261F2C), Color(0xFF352B3D), Color(0xFF483853),
+      text: Color(0xFFF0EBF2),
+      subText: Color(0xFFDAD2DE),
+      devices: _calmDark,
+      squares: [Color(0xFFA9DFD2), Color(0xFF8E6F9C), Color(0xFF5FA294), Color(0xFFD3BFDB)],
+    ),
   ),
   AppTheme(
     'slate',
@@ -236,8 +378,8 @@ AppTheme themeById(String id) {
   return newThemes.firstWhere((theme) => theme.id == closest);
 }
 
-/// The colours of our three devices and of the swipe buttons, readable on
-/// every background of the 11 themes.
+/// The usual colours of our three devices and of the swipe buttons, readable on
+/// every background of our themes.
 Color deviceBlue(Brightness b) =>
     b == Brightness.dark ? const Color(0xFF90C2FF) : const Color(0xFF0F55AE);
 Color deviceRed(Brightness b) =>

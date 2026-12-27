@@ -100,6 +100,8 @@ void main() {
     final before = Theme.of(tester.element(find.byType(ThemeSelection)))
         .colorScheme
         .primary;
+    await tester.ensureVisible(find.text('Navy').first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Navy').first);
     await tester.pumpAndSettle();
     expect(provider.currentTheme.id, 'navy');
