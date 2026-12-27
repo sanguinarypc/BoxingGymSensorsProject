@@ -102,6 +102,8 @@ class ThemeSelection extends ConsumerWidget {
                   mainAxisSpacing: 8,
                   crossAxisSpacing: 8,
                   shrinkWrap: true,
+                  // Without it the list adds the height of the status bar here too.
+                  padding: const EdgeInsets.only(top: 8),
                   children: FlexScheme.values.map((scheme) {
                     final schemeData = FlexColor.schemes[scheme] ??
                         FlexColor.schemes[FlexScheme.deepPurple]!;

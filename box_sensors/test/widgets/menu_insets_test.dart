@@ -46,6 +46,12 @@ void main() {
       );
       expect(header.top, 0);
       expect(header.bottom, top + 40);
+      // The themes start right under "Theme:", without a second status bar gap.
+      final themes = find.byType(GridView);
+      final firstTheme = find
+          .descendant(of: themes, matching: find.byType(GestureDetector))
+          .first;
+      expect(tester.getRect(firstTheme).top - tester.getRect(themes).top, 8);
 
       await tester.drag(find.text('Settings'), const Offset(0, -600));
       await tester.pump();
