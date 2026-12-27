@@ -422,6 +422,38 @@ void main() {
     expect(bluetooth.dashboard, ['reset', 'MatchEnd WO']);
   });
 
+  testWidgets('Get Ready after another match does not say "Match Ended"', (
+    tester,
+  ) async {
+    // What the previous match left behind.
+    timer.initialize(db, bluetooth, 9, null);
+    timer.endMatch();
+
+    await show(tester, screen);
+    await tap(tester, 'Start Match');
+    expect(find.text('Get Ready!'), findsOneWidget);
+    expect(find.textContaining('Match Ended'), findsNothing);
+    expect(find.text('Round 1: 0s left'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(timer.isRunning, isTrue);
+    expect(find.text('Round 1: 0s left'), findsNothing, reason: 'clock runs');
+    expect(find.textContaining('Round 1: '), findsOneWidget);
+    await tap(tester, 'Pause Match');
+    await tap(tester, 'End\nMatch');
+    await tap(tester, 'BlueBoxer');
+    await tap(tester, 'Knockout');
+
+    // Start again without leaving the screen.
+    await tap(tester, 'Start Match');
+    expect(find.text('Get Ready!'), findsOneWidget);
+    expect(find.text('Round 1: 0s left'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(timer.isRunning, isTrue);
+  });
+
   testWidgets('A second tap right after the buttons change is ignored', (
     tester,
   ) async {

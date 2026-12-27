@@ -45,6 +45,8 @@ class _StartMatchScreenState extends ConsumerState<StartMatchScreen> {
   // Start was pressed on this screen. Until then the timer and the punches
   // still hold the previous match, which is not shown here.
   bool _started = false;
+  // From Start until "Get Ready!" closes the timer still holds the previous match.
+  bool _gettingReady = false;
   // Saved without a fight: the opponent did not show up.
   MatchResult? _walkover;
   bool _resultSheetOpen = false;
@@ -207,6 +209,7 @@ class _StartMatchScreenState extends ConsumerState<StartMatchScreen> {
 
     if (mounted) {
       Navigator.of(context, rootNavigator: true).pop();
+      _gettingReady = false;
       ref.read(timerStateProvider).startCountdown(() {
         final startJson = _genRoundJson(start);
         mgr.sendMessageToAllConnectedDevices(startJson);
@@ -270,7 +273,7 @@ class _StartMatchScreenState extends ConsumerState<StartMatchScreen> {
 
   String _statusText(TimerState t) {
     if (_walkover case final walkover?) return walkover.announcement;
-    if (!_started) return 'Round 1: 0s left';
+    if (!_started || _gettingReady) return 'Round 1: 0s left';
     if (t.isEndMatch) {
       return t.result?.announcement ??
           "Match Ended – total rounds ${t.totalRounds}";
@@ -384,6 +387,7 @@ class _StartMatchScreenState extends ConsumerState<StartMatchScreen> {
                         _safeSetState(() {
                           tableRows.clear();
                           _started = true;
+                          _gettingReady = true;
                           _walkover = null;
                         });
                         await _loadSettings();
