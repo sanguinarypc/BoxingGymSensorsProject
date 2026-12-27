@@ -145,6 +145,8 @@ class MyApp extends ConsumerWidget {
       themeMode: themeProvider.themeMode,
       theme: lightTheme,
       darkTheme: darkTheme,
+      // Change the colours at once: the fade redraws the whole app many times.
+      themeAnimationStyle: AnimationStyle.noAnimation,
 
       // Text-scaling + edge-to-edge
       builder: (context, child) {
