@@ -1,5 +1,6 @@
 // lib/screens_widgets/match_list_item.dart
 import 'package:material_ui/material_ui.dart';
+import 'package:box_sensors/Themes/app_themes.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:box_sensors/services/database_helper.dart';
 import 'package:box_sensors/screens/edit_match_screen.dart';
@@ -39,7 +40,7 @@ class MatchListItem extends StatelessWidget {
                 ),
               );
             },
-            backgroundColor: Colors.green,
+            backgroundColor: deviceGreen(Brightness.light),
             foregroundColor: Colors.white,
             icon: Icons.event,
             label: 'Events',
@@ -58,7 +59,7 @@ class MatchListItem extends StatelessWidget {
                 onRefresh();
               }
             },
-            backgroundColor: Colors.blue,
+            backgroundColor: deviceBlue(Brightness.light),
             foregroundColor: Colors.white,
             icon: Icons.edit,
             label: 'Edit',
@@ -99,7 +100,7 @@ class MatchListItem extends StatelessWidget {
                 );
               }
             },
-            backgroundColor: Colors.red,
+            backgroundColor: deviceRed(Brightness.light),
             foregroundColor: Colors.white,
             icon: Icons.delete,
             label: 'Delete',

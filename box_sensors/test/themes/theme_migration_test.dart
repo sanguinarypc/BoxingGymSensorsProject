@@ -1,3 +1,4 @@
+import 'package:box_sensors/Themes/app_themes.dart';
 import 'package:box_sensors/Themes/theme_provider.dart';
 import 'package:box_sensors/Themes/theme_selection.dart';
 import 'package:box_sensors/screens_widgets/match_list_item.dart';
@@ -43,7 +44,7 @@ void main() {
         addTearDown(provider.dispose);
         await provider.initTheme();
         expect(provider.themeMode, mode);
-        expect(provider.currentScheme, FlexScheme.blue);
+        expect(provider.currentTheme.id, 'navy');
       },
     );
   }
@@ -57,7 +58,7 @@ void main() {
     addTearDown(provider.dispose);
     await provider.initTheme();
     expect(provider.themeMode, ThemeMode.system);
-    expect(provider.currentScheme, FlexScheme.deepPurple);
+    expect(provider.currentTheme.id, 'deepPurple');
   });
 
   testWidgets('theme controls preserve order, switching, and persistence', (
@@ -99,9 +100,9 @@ void main() {
     final before = Theme.of(tester.element(find.byType(ThemeSelection)))
         .colorScheme
         .primary;
-    await tester.tap(find.text('blue').first);
+    await tester.tap(find.text('Navy').first);
     await tester.pumpAndSettle();
-    expect(provider.currentScheme, FlexScheme.blue);
+    expect(provider.currentTheme.id, 'navy');
     final after = Theme.of(tester.element(find.byType(ThemeSelection)))
         .colorScheme
         .primary;
@@ -111,7 +112,7 @@ void main() {
     addTearDown(restored.dispose);
     await restored.initTheme();
     expect(restored.themeMode, ThemeMode.system);
-    expect(restored.currentScheme, FlexScheme.blue);
+    expect(restored.currentTheme.id, 'navy');
     expect(tester.takeException(), isNull);
   });
 
@@ -144,7 +145,7 @@ void main() {
       expect(theme.appBarTheme.elevation, 0);
       expect(
         theme.scaffoldBackgroundColor,
-        brightness == Brightness.light ? Colors.grey[300] : Colors.grey[900],
+        provider.currentTheme.colors(brightness)!.page,
       );
     }
 
@@ -191,7 +192,11 @@ void main() {
       final expectedBrightness = mode == ThemeMode.light
           ? Brightness.light
           : Brightness.dark;
-      final expectedColors = [Colors.green, Colors.blue, Colors.red];
+      final expectedColors = [
+        deviceGreen(Brightness.light),
+        deviceBlue(Brightness.light),
+        deviceRed(Brightness.light),
+      ];
       final expectedIcons = [Icons.event, Icons.edit, Icons.delete];
       expect(actions, findsNWidgets(3));
       for (var index = 0; index < 3; index++) {

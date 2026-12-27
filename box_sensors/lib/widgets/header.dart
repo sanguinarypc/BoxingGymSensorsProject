@@ -27,7 +27,18 @@ class Header extends StatelessWidget implements PreferredSizeWidget {
       color: theme.colorScheme.onPrimary,
     );
 
+    // The clock and battery of the phone sit on the coloured bar.
+    final barBrightness = ThemeData.estimateBrightnessForColor(
+      theme.colorScheme.primary,
+    );
+
     return AppBar(
+      systemOverlayStyle: theme.appBarTheme.systemOverlayStyle?.copyWith(
+        statusBarBrightness: barBrightness,
+        statusBarIconBrightness: barBrightness == Brightness.dark
+            ? Brightness.light
+            : Brightness.dark,
+      ),
       centerTitle: true,
       backgroundColor: theme.colorScheme.primary,
       foregroundColor: theme.colorScheme.onPrimary,

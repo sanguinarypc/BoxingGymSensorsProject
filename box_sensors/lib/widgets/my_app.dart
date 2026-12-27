@@ -1,5 +1,6 @@
 // lib/widgets/my_app.dart
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 // ⚠️ services.dart ΔΕΝ χρειάζεται πια, το αφαιρούμε
 import 'package:box_sensors/services/riverpod_imports.dart';
 import 'package:box_sensors/services/providers.dart';
@@ -25,7 +26,7 @@ class MyApp extends ConsumerWidget {
 
   // Επιλέγει αυτόματα λευκά/μαύρα για τα ΕΙΚΟΝΙΔΙΑ status/nav (το κρατάμε
   // μόνο για iOS, όπου χρησιμοποιούμε SafeSystemOverlay).
-  Brightness _iconsForTheme(ThemeData theme, FlexScheme scheme) {
+  Brightness _iconsForTheme(ThemeData theme, FlexScheme? scheme) {
     final Color topBg =
         theme.appBarTheme.backgroundColor ?? theme.colorScheme.surface;
 
@@ -42,11 +43,13 @@ class MyApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final themeProvider = ref.watch(themeProviderProvider);
-    final scheme = themeProvider.currentScheme;
+    final current = themeProvider.currentTheme;
+    final scheme = current.old; // null for our own themes
 
     // ----------------- LIGHT THEME -----------------
     final baseLight = FlexThemeData.light(
       useMaterial3: true,
+      colorScheme: current.colorScheme(Brightness.light),
       scheme: scheme,
       visualDensity: FlexColorScheme.comfortablePlatformDensity,
       subThemesData: const FlexSubThemesData(
@@ -63,8 +66,8 @@ class MyApp extends ConsumerWidget {
         elevatedButtonElevation: 4,
       ),
     ).copyWith(
-      scaffoldBackgroundColor: Colors.grey[300],
-      cardColor: Colors.white,
+      scaffoldBackgroundColor: current.light?.page ?? Colors.grey[300],
+      cardColor: current.light?.card ?? Colors.white,
       textTheme: Typography.blackMountainView.copyWith(
         bodyMedium: Typography.blackMountainView.bodyMedium?.copyWith(fontSize: 14),
         bodySmall: Typography.blackMountainView.bodySmall?.copyWith(fontSize: 12),
@@ -81,6 +84,7 @@ class MyApp extends ConsumerWidget {
     // ----------------- DARK THEME ------------------
     final baseDark = FlexThemeData.dark(
       useMaterial3: true,
+      colorScheme: current.colorScheme(Brightness.dark),
       scheme: scheme,
       visualDensity: FlexColorScheme.comfortablePlatformDensity,
       subThemesData: const FlexSubThemesData(
@@ -97,8 +101,8 @@ class MyApp extends ConsumerWidget {
         elevatedButtonElevation: 4,
       ),
     ).copyWith(
-      scaffoldBackgroundColor: Colors.grey[900],
-      cardColor: Colors.grey[850],
+      scaffoldBackgroundColor: current.dark?.page ?? Colors.grey[900],
+      cardColor: current.dark?.card ?? Colors.grey[850],
       textTheme: Typography.whiteMountainView.copyWith(
         bodyMedium: Typography.whiteMountainView.bodyMedium?.copyWith(fontSize: 14),
         bodySmall: Typography.whiteMountainView.bodySmall?.copyWith(fontSize: 12),
@@ -159,9 +163,25 @@ class MyApp extends ConsumerWidget {
           );
         }
 
-        return MediaQuery(
-          data: mq.copyWith(textScaler: scaler),
-          child: child ?? const SizedBox.shrink(),
+        // The buttons at the bottom of an Android phone follow the theme of the
+        // app, not of the phone. The top bar of each screen sets the clock.
+        final theme = Theme.of(context);
+        final icons = theme.brightness == Brightness.dark
+            ? Brightness.light
+            : Brightness.dark;
+
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle(
+            statusBarBrightness: theme.brightness,
+            statusBarIconBrightness: icons,
+            systemNavigationBarColor: theme.scaffoldBackgroundColor,
+            systemNavigationBarIconBrightness: icons,
+            systemNavigationBarContrastEnforced: false,
+          ),
+          child: MediaQuery(
+            data: mq.copyWith(textScaler: scaler),
+            child: child ?? const SizedBox.shrink(),
+          ),
         );
       },
 

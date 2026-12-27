@@ -151,12 +151,12 @@ class _StartMatchScreenState extends ConsumerState<StartMatchScreen> {
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text(
+              Text(
                 'Starting in…',
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w500,
-                  color: Colors.grey,
+                  color: Theme.of(ctx).colorScheme.onSurfaceVariant,
                 ),
               ),
               const SizedBox(height: 16),
@@ -178,7 +178,9 @@ class _StartMatchScreenState extends ConsumerState<StartMatchScreen> {
                   final progress = (totalSecs - v) / totalSecs;
                   return LinearProgressIndicator(
                     value: progress,
-                    backgroundColor: Colors.grey[300],
+                    backgroundColor: Theme.of(
+                      ctx,
+                    ).colorScheme.surfaceContainerHighest,
                     valueColor: AlwaysStoppedAnimation<Color>(
                       Theme.of(ctx).colorScheme.primary,
                     ),

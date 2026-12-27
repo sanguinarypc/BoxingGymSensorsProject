@@ -3,6 +3,8 @@ package com.sanguinarypc.box_sensors
 
 import android.app.Activity
 import android.content.Intent
+import android.content.res.Configuration
+import android.content.res.Resources
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -12,6 +14,7 @@ import androidx.annotation.NonNull
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import io.flutter.embedding.android.FlutterFragment
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -69,9 +72,23 @@ class MainActivity : FlutterFragmentActivity() {
             ),
             navigationBarStyle = SystemBarStyle.auto(
                 /* lightScrim = */ Color.TRANSPARENT,
-                /* darkScrim  = */ Color.TRANSPARENT
+                /* darkScrim  = */ Color.TRANSPARENT,
+                detectDarkMode = ::phoneIsDark
             )
         )
+    }
+
+    // enableEdgeToEdge calls this again on every change of the phone (dark at
+    // night, rotation) and colours the clock and the buttons for the theme of
+    // the phone. Right after it, put back the colours of the app's own theme.
+    private fun phoneIsDark(resources: Resources): Boolean {
+        window.decorView.post {
+            supportFragmentManager.fragments
+                .filterIsInstance<FlutterFragment>()
+                .forEach { it.onPostResume() }
+        }
+        val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        return night == Configuration.UI_MODE_NIGHT_YES
     }
 
     override fun configureFlutterEngine(@NonNull flutterEngine: FlutterEngine) {

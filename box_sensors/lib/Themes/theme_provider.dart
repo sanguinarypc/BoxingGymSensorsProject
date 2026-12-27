@@ -1,21 +1,21 @@
 // lib/Themes/theme_provider.dart
 import 'package:material_ui/material_ui.dart';
-import 'package:flex_color_scheme/flex_color_scheme.dart';
+import 'package:box_sensors/Themes/app_themes.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class ThemeProvider extends ChangeNotifier {
   ThemeMode themeMode = ThemeMode.system;
-  FlexScheme _currentScheme = FlexScheme.deepPurple; // default scheme
+  AppTheme _currentTheme = newThemes.first; // default: Deep Purple
 
-  // Getter to expose the current scheme
-  FlexScheme get currentScheme => _currentScheme;
+  // Getter to expose the current theme
+  AppTheme get currentTheme => _currentTheme;
 
-  // Setter to change the scheme and notify listeners
-  void setScheme(FlexScheme newScheme) {
-    _currentScheme = newScheme;
+  // Setter to change the theme and notify listeners
+  void setTheme(AppTheme newTheme) {
+    _currentTheme = newTheme;
     notifyListeners();
-    // 2) Save the new scheme in SharedPreferences
-    saveScheme(newScheme);
+    // 2) Save the new theme in SharedPreferences
+    saveTheme(newTheme);
   }
 
   void toggleThemeMode() {
@@ -37,14 +37,11 @@ class ThemeProvider extends ChangeNotifier {
   Future<void> initTheme() async {
     final prefs = await SharedPreferences.getInstance();
 
-    // Load saved scheme (e.g. "deepPurple", "blue", etc.)
-    final savedSchemeString = prefs.getString('flexScheme') ?? 'deepPurple';
-    // Convert that string to a FlexScheme (fallback to deepPurple if not found)
-    final possibleScheme = FlexScheme.values.firstWhere(
-      (scheme) => scheme.toString().split('.').last == savedSchemeString,
-      orElse: () => FlexScheme.deepPurple,
-    );
-    _currentScheme = possibleScheme;
+    // Load saved theme (e.g. "navy"). Versions up to 1.0.57 saved the name of
+    // an old theme under 'flexScheme': the closest new one takes its place.
+    final savedTheme = prefs.getString('appTheme') ??
+        'old_${prefs.getString('flexScheme') ?? 'deepPurple'}';
+    _currentTheme = themeById(savedTheme);
 
     // Load saved theme mode (e.g. "system", "light", "dark")
     final savedThemeMode = prefs.getString('themeMode') ?? 'system';
@@ -62,11 +59,10 @@ class ThemeProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Save the user’s chosen scheme as a string
-  Future<void> saveScheme(FlexScheme scheme) async {
+  /// Save the user’s chosen theme as a string
+  Future<void> saveTheme(AppTheme theme) async {
     final prefs = await SharedPreferences.getInstance();
-    final schemeString = scheme.toString().split('.').last;
-    await prefs.setString('flexScheme', schemeString);
+    await prefs.setString('appTheme', theme.id);
   }
 
   /// Save the user’s chosen theme mode

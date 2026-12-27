@@ -1,5 +1,6 @@
 // lib/widgets/device_list_view.dart
 import 'package:material_ui/material_ui.dart';
+import 'package:box_sensors/Themes/app_themes.dart';
 import 'package:gap/gap.dart';
 import 'package:box_sensors/utils/device_config.dart';
 import 'package:box_sensors/utils/ui_utils.dart';
@@ -55,11 +56,11 @@ class DeviceListView extends StatelessWidget {
                 ? '$rssi'
                 : '${signal.value(deviceName) ?? '–'}';
             final textColor = deviceName == DeviceConfig.redBoxer
-                ? Colors.red
+                ? deviceRed(theme.brightness)
                 : deviceName == DeviceConfig.blueBoxer
-                ? Colors.blue
+                ? deviceBlue(theme.brightness)
                 : deviceName == DeviceConfig.boxerServer
-                ? Colors.green
+                ? deviceGreen(theme.brightness)
                 : theme.textTheme.bodyMedium?.color;
 
             return Padding(
