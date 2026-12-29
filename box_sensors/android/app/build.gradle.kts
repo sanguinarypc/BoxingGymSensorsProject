@@ -25,6 +25,8 @@ android {
     // Χρησιμοποιούμε τα versions που δίνει το Flutter plugin (καλό για συντήρηση)
     compileSdk = 37 // flutter.compileSdkVersion // π.χ.  36  35
     // (when Android 16/API 36 is finalized) // compileSdk = 36
+    buildToolsVersion = "37.0.0"
+
 
     // Σταθερό NDK: χρησιμοποίησε αυτό που έχεις εγκατεστημένο.
     // Αν το 29.0.14206865 δεν είναι εγκατεστημένο, προτείνεται το 28.2.13676358
@@ -49,9 +51,9 @@ android {
 
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        // Sentry 10 requires Android 8.0 (API 26) or newer. minSdk = flutter.minSdkVersion // 28
+        // Android 8.0 (API 26) or newer is our choice. Sentry 10.0 required it; since 10.4 it accepts API 24.
         minSdk = maxOf(flutter.minSdkVersion, 26)
-        targetSdk = 36 // flutter.targetSdkVersion  // 35
+        targetSdk = 37 // flutter.targetSdkVersion  // 35
         versionCode = flutter.versionCode // 2
         versionName = flutter.versionName // "1.0.1"
     }
