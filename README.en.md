@@ -934,7 +934,6 @@ Links:
 │   ├── assets/                   # Images, icons and sounds
 │   ├── test/                     # Tests (flutter test)
 │   ├── web_dashboard_node/       # Live Dashboard in Node.js / Express (server.js, public/)
-│   ├── web_dashboard_php/        # Alternative PHP version of the Live Dashboard
 │   ├── pubspec.yaml
 │   ├── docs_commands/
 │   │   ├── commands.md           # Package upgrade & release commands (Greek)
@@ -993,7 +992,6 @@ Links:
 - 📁 [box_sensors/assets](./box_sensors/assets/)
 - 📁 [box_sensors/test](./box_sensors/test/)
 - 📁 [box_sensors/web_dashboard_node](./box_sensors/web_dashboard_node/)
-- 📁 [box_sensors/web_dashboard_php](./box_sensors/web_dashboard_php/)
 - 📄 [box_sensors/pubspec.yaml](./box_sensors/pubspec.yaml)
 - 📄 [box_sensors/docs_commands/commands.md](./box_sensors/docs_commands/commands.md)
 - 📄 [box_sensors/docs_commands/commands_en.md](./box_sensors/docs_commands/commands_en.md)
