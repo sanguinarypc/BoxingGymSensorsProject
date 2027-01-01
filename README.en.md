@@ -421,15 +421,15 @@ This firmware is designed for the **ESP32 Beetle C6** microcontroller. The ESP32
 
 ### 📚 ESP32 Libraries
 
-- **ESP32 Arduino Core** (`esp32` by Espressif Systems)
+- **ESP32 Arduino Core v4.0.0** (`esp32` by Espressif Systems)
   Provides the runtime environment, GPIO, timers, communication peripherals, etc.
   [ESP32 Arduino Core GitHub Repository](https://github.com/espressif/arduino-esp32)
 
-- **BLEDevice, BLEServer, BLEUtils, BLE2902** (part of the ESP32 Arduino Core for BLE)
-  API for running the ESP32-C6 as a BLE server: services, characteristics, notifications, descriptors (BLE2902) and MTU.
+- **BLE** (`BLE.h`, part of the ESP32 Arduino Core 4.x)
+  API for running the ESP32-C6 as a BLE server: services, characteristics, notifications and MTU.
   [BLE API Reference](https://docs.espressif.com/projects/arduino-esp32/en/latest/api-guides/ble.html)
 
-- **ArduinoJson v7.4.1** (Benoit Blanchon)
+- **ArduinoJson v7.4.3** (Benoit Blanchon)
   JSON (de)serialization for building and parsing commands over BLE.
   [ArduinoJson on GitHub](https://github.com/bblanchon/ArduinoJson)
 
@@ -550,7 +550,7 @@ _The ESP32 Beetle C6 microcontrollers are responsible for collecting data from t
    - Open the Arduino IDE → File > Preferences
    - In "Additional Boards Manager URLs" add
      `https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json`
-   - Tools > Board > Boards Manager… → search "esp32" → install "esp32 by Espressif Systems"
+   - Tools > Board > Boards Manager… → search "esp32" → install "esp32 by Espressif Systems", version 4.0.0 (the code uses the 4.x `BLE.h`)
    - Tools > Board > ESP32 Arduino → select "DFRobot Beetle ESP32-C6" or similar
 
 2. **Upload the Code**

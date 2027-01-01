@@ -421,15 +421,15 @@
 
 ### 📚 Βιβλιοθήκες ESP32
 
-- **ESP32 Arduino Core** (`esp32` by Espressif Systems)
+- **ESP32 Arduino Core v4.0.0** (`esp32` by Espressif Systems)
   Παρέχει το runtime περιβάλλον, GPIO, timers, περιφερειακά επικοινωνίας κ.λπ.
   [ESP32 Arduino Core GitHub Repository](https://github.com/espressif/arduino-esp32)
 
-- **BLEDevice, BLEServer, BLEUtils, BLE2902** (μέρος του ESP32 Arduino Core για BLE)
-  API για λειτουργία του ESP32-C6 ως BLE server: services, characteristics, notifications, descriptors (BLE2902) και MTU.
+- **BLE** (`BLE.h`, μέρος του ESP32 Arduino Core 4.x)
+  API για λειτουργία του ESP32-C6 ως BLE server: services, characteristics, notifications και MTU.
   [BLE API Reference](https://docs.espressif.com/projects/arduino-esp32/en/latest/api-guides/ble.html)
 
-- **ArduinoJson v7.4.1** (Benoit Blanchon)
+- **ArduinoJson v7.4.3** (Benoit Blanchon)
   JSON (de)serialization για σχηματισμό και ανάλυση εντολών μέσω BLE.
   [ArduinoJson on GitHub](https://github.com/bblanchon/ArduinoJson)
 
@@ -550,7 +550,7 @@ _Οι μικροελεγκτές ESP32 Beetle C6 είναι υπεύθυνοι �
    - Άνοιξε το Arduino IDE → File > Preferences
    - Στο «Additional Boards Manager URLs» πρόσθεσε
      `https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json`
-   - Tools > Board > Boards Manager… → αναζήτηση «esp32» → install «esp32 by Espressif Systems»
+   - Tools > Board > Boards Manager… → αναζήτηση «esp32» → install «esp32 by Espressif Systems», έκδοση 4.0.0 (ο κώδικας χρησιμοποιεί το `BLE.h` της 4.x)
    - Tools > Board > ESP32 Arduino → επίλεξε «DFRobot Beetle ESP32-C6» ή ανάλογη
 
 2. **Φόρτωση Κώδικα**

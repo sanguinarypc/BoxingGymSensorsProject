@@ -1,100 +1,92 @@
 #include "BluetoothHandler.h"
-#include "esp_gap_ble_api.h"  // For security parameters if needed
-#include <string.h>
+#include <services/gap/ble_svc_gap.h>  // NimBLE GAP service: the Appearance characteristic (0x2A01)
 
-BluetoothHandler::BluetoothHandler()
-  : pServer(nullptr), pTxCharacteristic(nullptr), pRxCharacteristic(nullptr),
-    serverCallbacks(this), rxCallbacks(this) {}
+static const BLEUUID SERVICE_BLE_UUID(SERVICE_UUID);
+static const BLEUUID RX_BLE_UUID(CHARACTERISTIC_UUID_RX);
+static const BLEUUID TX_BLE_UUID(CHARACTERISTIC_UUID_TX);
 
 void BluetoothHandler::begin(const char* deviceName) {
   // Initialize BLE with the given device name.
-  BLEDevice::init(deviceName);
+  BTStatus status = BLE.begin(deviceName);
+  if (!status) {
+    Serial.printf("BLE init failed: %s\n", status.toString());
+  }
+  Serial.printf("BLE stack: %s\n", BLE.getStackName());
 
   // Set MTU to a value more compatible with Android devices.
-  BLEDevice::setMTU(247);
+  BLE.setMTU(247);
 
-  pServer = BLEDevice::createServer();
-  pServer->setCallbacks(&serverCallbacks);
+  server = BLE.createServer();
+  server.onConnect([](BLEServer& s, const BLEConnInfo& conn) {
+    Serial.println("Device connected. Total connections: " + String(s.getConnectedCount()));
+  });
+  server.onDisconnect([](BLEServer& s, const BLEConnInfo& conn, uint8_t reason) {
+    Serial.printf("Device disconnected (reason 0x%02X). Remaining connections: %u\n",
+                  reason, (unsigned)s.getConnectedCount());
+  });
+  server.advertiseOnDisconnect(true);  // advertise again after a disconnect
 
-  BLEService* pService = pServer->createService(SERVICE_UUID);
+  BLEService service = server.createService(SERVICE_BLE_UUID);
 
-  // Create TX characteristic with notify property.
-  pTxCharacteristic = pService->createCharacteristic(
-    CHARACTERISTIC_UUID_TX, BLECharacteristic::PROPERTY_NOTIFY);
-  BLE2902* p2902 = new BLE2902();
-  p2902->setAccessPermissions(ESP_GATT_PERM_READ | ESP_GATT_PERM_WRITE);
-  pTxCharacteristic->addDescriptor(p2902);
+  // TX: notify only (the CCCD / 0x2902 descriptor is created automatically).
+  txCharacteristic = service.createCharacteristic(
+    TX_BLE_UUID, BLEProperty::Notify, BLEPermission::None);
 
-  // Create RX characteristic with write and read properties.
-  pRxCharacteristic = pService->createCharacteristic(
-    CHARACTERISTIC_UUID_RX, BLECharacteristic::PROPERTY_WRITE | BLECharacteristic::PROPERTY_READ);
-  pRxCharacteristic->setAccessPermissions(ESP_GATT_PERM_READ | ESP_GATT_PERM_WRITE);
-  pRxCharacteristic->setCallbacks(&rxCallbacks);
+  // RX: the phone writes commands here.
+  rxCharacteristic = service.createCharacteristic(
+    RX_BLE_UUID, BLEProperty::Write | BLEProperty::Read, BLEPermission::ReadWriteOpen);
+  messageQueue = xQueueCreate(MESSAGE_QUEUE_LENGTH, MAX_MESSAGE);
+  rxCharacteristic.onWrite([this](BLECharacteristic& c, const BLEConnInfo& conn) {
+    String message = c.getStringValue();
+    message.trim();
+    char slot[MAX_MESSAGE] = {};
+    strncpy(slot, message.c_str(), MAX_MESSAGE - 1);
+    // Never wait in the BLE task: a full queue drops the command (logged).
+    if (xQueueSend(messageQueue, slot, 0) != pdTRUE) {
+      Serial.println("Command queue full, dropped: " + message);
+      return;
+    }
+    Serial.println("Received message: " + message);
+  });
 
-  pService->start();
+  status = server.start();  // commits the GATT database (required in 4.x)
+  if (!status) {
+    Serial.printf("GATT server start failed: %s\n", status.toString());
+  }
+
+  // Appearance 0x0540 Generic Sensor (Bluetooth Assigned Numbers 2.6): the same
+  // value in the GAP characteristic and in the advertisement, as Core Spec
+  // Supplement Part A 1.12 requires. The app finds the sensors by name.
+  int rc = ble_svc_gap_device_appearance_set(BLE_APPEARANCE_GENERIC_SENSOR);
+  if (rc != 0) {
+    Serial.printf("Appearance not set (rc=%d)\n", rc);
+  }
+  BLE.getAdvertising().setAppearance(BLE_APPEARANCE_GENERIC_SENSOR);
 
   // Enable scan response to include the device name.
-  BLEAdvertising* pAdvertising = pServer->getAdvertising();
-  pAdvertising->setScanResponse(true);
-  pAdvertising->start();
+  BLE.getAdvertising().setScanResponse(true);
+  BLE.startAdvertising();
   Serial.println("Waiting for client connections...");
 }
 
 void BluetoothHandler::sendMessage(const String& message) {
-  pTxCharacteristic->setValue(message.c_str());
-  pTxCharacteristic->notify();                 // Using notify without connection id.
+  txCharacteristic.setValue(message);
+  txCharacteristic.notify();
   Serial.println("Sent Message: " + message);  // Print the message that is sending in terminal
 }
 
 String BluetoothHandler::readMessage() {
-  return receivedMessage;
-}
-
-void BluetoothHandler::clearMessage() {
-  receivedMessage = "";
+  char slot[MAX_MESSAGE];
+  if (messageQueue == nullptr || xQueueReceive(messageQueue, slot, 0) != pdTRUE) {
+    return "";
+  }
+  return String(slot);
 }
 
 bool BluetoothHandler::isDeviceConnected() {
-  return !connectedClients.empty();
+  return server.getConnectedCount() > 0;
 }
 
-void BluetoothHandler::cleanDisconnectedClients() {
-  connectedClients.erase(
-    std::remove_if(connectedClients.begin(), connectedClients.end(),
-                   [&](uint16_t handle) {
-                     return pServer->getConnectedCount() == 0;
-                   }),
-    connectedClients.end());
-}
-
-// ----------------------- Server Callbacks -----------------------
-
-BluetoothHandler::ServerCallbacks::ServerCallbacks(BluetoothHandler* parentInstance)
-  : parent(parentInstance) {}
-
-void BluetoothHandler::ServerCallbacks::onConnect(BLEServer* pServer) {
-  // You may not have direct access to a connection ID with this signature.
-  // For now, we simply note a connection has been made.
-  parent->connectedClients.push_back(1);  // Dummy ID; adjust as needed.
-  Serial.println("Device connected. Total connections: " + String(parent->connectedClients.size()));
-  parent->pTxCharacteristic->setValue("");
-  parent->pTxCharacteristic->notify();
-}
-
-void BluetoothHandler::ServerCallbacks::onDisconnect(BLEServer* pServer) {
-  parent->connectedClients.clear();
-  delay(150);
-  Serial.println("Device disconnected. Remaining connections: " + String(parent->connectedClients.size()));
-  pServer->startAdvertising();
-}
-
-// ----------------------- RX Callbacks -----------------------
-
-BluetoothHandler::RxCallbacks::RxCallbacks(BluetoothHandler* parentInstance)
-  : parent(parentInstance) {}
-
-void BluetoothHandler::RxCallbacks::onWrite(BLECharacteristic* pCharacteristic) {
-  parent->receivedMessage = pCharacteristic->getValue().c_str();
-  parent->receivedMessage.trim();
-  Serial.println("Received message: " + parent->receivedMessage);
+bool BluetoothHandler::isSubscribed() {
+  return txCharacteristic.getSubscribedCount() > 0;
 }

@@ -16,7 +16,9 @@ FSRPunchDetector::FSRPunchDetector(const std::initializer_list<int>& pins,
     punchPower(0),
     sensorVoltage(0.0f),
     fsrValue(0),
-    lastPunchTime(0UL) {}
+    lastPunchTime(0UL),
+    punchPending(false),
+    peakValue(0) {}
 
 void FSRPunchDetector::setup() {
   for (auto pin : fsrPins) {
@@ -39,31 +41,66 @@ bool FSRPunchDetector::checkPunch() {
   }
   fsrValue = maxReading;
 
-  // If we detect a new hit above sensitivity
+  // If we detect a new hit above sensitivity: the punch starts here (#24)
   if (maxReading > fsrSensitivity && !isPressed) {
     if (now - lastPunchTime > debounceDelay) {
       isPressed = true;
       lastPunchTime = now;
-      return true;
+      punchPending = true;
+      peakValue = maxReading;
     }
+    return false;
+  }
+  if (punchPending && maxReading > peakValue) {
+    peakValue = maxReading;
   }
   // Reset when reading drops below threshold
-  else if (maxReading < fsrThreshold && isPressed) {
+  bool released = (maxReading < fsrThreshold && isPressed);
+  if (released) {
     isPressed = false;
+  }
+  // Report it with its peak once released, or at the end of the window
+  if (punchPending && (released || now - lastPunchTime >= PEAK_WINDOW_MS)) {
+    punchPending = false;
+    return true;
   }
 
   return false;
 }
 
+bool FSRPunchDetector::takePendingPunch() {
+  if (!punchPending) return false;
+  punchPending = false;
+  return true;
+}
+
+void FSRPunchDetector::cancelPendingPunch() {
+  punchPending = false;
+}
+
+unsigned long FSRPunchDetector::msSincePunchStart() {
+  return millis() - lastPunchTime;
+}
+
+int FSRPunchDetector::getPeakValue() {
+  return peakValue;
+}
+
 String FSRPunchDetector::getPunchDetails(unsigned long elapsedMilliseconds) {
   String details = "";
 
-  sensorVoltage = fsrValue / 1000.0;
+  sensorVoltage = peakValue / 1000.0;
   float R_FSR = 0.0;  // Optional: calculate resistance if needed
 
-  calculateResults(fsrValue, R_FSR, elapsedMilliseconds, details);
+  calculateResults(peakValue, R_FSR, elapsedMilliseconds, details);
   details = "Punch Count: " + String(punchCount) + " " + details;
   return details;
+}
+
+String FSRPunchDetector::formatPunch(int count, int millivolts, unsigned long elapsedMilliseconds) {
+  String details = "";
+  calculateResults(millivolts, 0.0, elapsedMilliseconds, details);
+  return "Punch Count: " + String(count) + " " + details;
 }
 
 void FSRPunchDetector::calculateResults(int fsrSensorValue,
@@ -116,4 +153,8 @@ int FSRPunchDetector::getPunchCount() {
 
 void FSRPunchDetector::resetPunchCount() {
   punchCount = 0;
+}
+
+void FSRPunchDetector::setPunchCount(int count) {
+  punchCount = count;
 }
